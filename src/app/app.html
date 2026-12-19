@@ -15,3 +15,7 @@
 } @else {
   <router-outlet></router-outlet>
 }
+
+@if (toastMessage()) {
+  <div id="toast" role="status" aria-live="polite">{{ toastMessage() }}</div>
+}

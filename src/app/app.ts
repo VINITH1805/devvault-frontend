@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { Navbar } from './components/navbar/navbar';
+import { Toast } from './services/toast';
 
 @Component({
   selector: 'app-root',
@@ -12,6 +13,8 @@ import { Navbar } from './components/navbar/navbar';
 export class App {
   private router = inject(Router);
   showChrome = signal(true);
+  private toastService = inject(Toast);
+  toastMessage = this.toastService.message;
 
   constructor() {
     const updateChrome = (url: string) => {

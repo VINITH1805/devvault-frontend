@@ -1,1 +1,48 @@
-<p>sessions works!</p>
+<section class="sessions-page">
+  <div class="head">
+    <div>
+      <h1>Active sessions</h1>
+      <p>Manage devices signed in with rotating refresh tokens.</p>
+    </div>
+
+    <div class="actions">
+      <button type="button" (click)="loadSessions()" [disabled]="loading()">Refresh</button>
+      <button type="button" class="danger" (click)="logoutAllDevices()" [disabled]="revokingAll() || sessions().length === 0">
+        {{ revokingAll() ? 'Signing out…' : 'Log out all devices' }}
+      </button>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="panel empty" role="alert">{{ error() }}</div>
+  } @else if (loading()) {
+    <div class="panel empty">Loading sessions…</div>
+  } @else if (sessions().length === 0) {
+    <div class="panel empty">No active sessions found.</div>
+  } @else {
+    <div class="panel list">
+      @for (session of sessions(); track session.id) {
+        <div class="row">
+          <div class="main">
+            <div class="title-line">
+              <strong>{{ providerLabel(session.provider) }}</strong>
+              @if (session.isCurrent) {
+                <span class="badge current">Current device</span>
+              }
+            </div>
+            <small class="ua">{{ session.userAgent || 'Unknown browser / client' }}</small>
+          </div>
+
+          <div class="dates">
+            <small>Created {{ session.createdAt | date: 'medium' }}</small>
+            <small>Expires {{ session.expiresAt | date: 'mediumDate' }}</small>
+          </div>
+
+          @if (session.isCurrent) {
+            <button type="button" (click)="logoutCurrent()">Log out</button>
+          }
+        </div>
+      }
+    </div>
+  }
+</section>

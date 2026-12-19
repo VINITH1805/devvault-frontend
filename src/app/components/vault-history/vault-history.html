@@ -1,69 +1,163 @@
-<div class="history-container">
-  <header class="history-header">
-    <div class="header-left">
-      <h2>🏛️ The PostgreSQL Vault</h2>
-      <p>Immutable history log of AI-synthesized release assets.</p>
+<main class="wrap vault-page">
+  <header class="vault-head">
+    <div>
+      <h1>My Vault</h1>
+      <p>Searchable archive of committed releases, tags, changelog exports, and career impact drafts.</p>
+    </div>
+
+    <div class="tools">
+      <select
+        aria-label="Filter vault by project"
+        [ngModel]="scope()"
+        (ngModelChange)="onScopeChange($event)"
+      >
+        <option value="all">All projects</option>
+        <option value="general">General (unassigned)</option>
+        @for (project of projects(); track project.id) {
+          <option [value]="project.id">{{ project.name }}</option>
+        }
+      </select>
+
+      <button type="button" [disabled]="exporting()" (click)="exportChangelog()">
+        {{ exporting() ? 'Exporting…' : 'Export changelog' }}
+      </button>
+
+      <button type="button" class="primary" (click)="showImpactModal.set(true)">
+        Career impact
+      </button>
     </div>
   </header>
 
-  <div class="history-grid">
-    
-    <div class="timeline-sidebar">
-      <h3>Saved Archives</h3>
-      
-      @if (isLoading) {
-        <div class="mini-loader">Loading records...</div>
-      } @else if (!records || records.length === 0) {
-        <div class="empty-timeline">No vaulted packages found.</div>
-      } @else {
-        @for (record of records; track record.id) {
-          <div 
-            class="timeline-card" 
-            [class.active]="selectedRecord?.id === record.id"
-            (click)="selectRecord(record)">
-            <span class="mini-tag" [ngClass]="record.semanticVersion ? record.semanticVersion.toLowerCase() : ''">
-                {{ record.semanticVersion || 'Unknown' }}
-            </span>
-            <h4 class="card-title">{{ record.title }}</h4>
-            <small class="card-date">{{ record.createdAt ? (record.createdAt | date:'shortDate') : 'Unknown Date' }}</small>
-          </div>
+  <div class="pair library">
+    <!-- Left List Panel -->
+    <section class="panel">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          type="search"
+          placeholder="Search releases or #tags…"
+          aria-label="Search releases or tags"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+        />
+      </div>
+
+      <div id="list">
+        @if (loading()) {
+          <div class="empty">Loading vault entries…</div>
+        } @else if (filteredRecords().length === 0) {
+          <div class="empty">No matching releases found.</div>
+        } @else {
+          @for (record of filteredRecords(); track record.id) {
+            <button
+              type="button"
+              class="entry"
+              [class.active]="selectedRecord()?.id === record.id"
+              (click)="selectRecord(record)"
+            >
+              <div class="entry-top">
+                <span class="badge" [class]="record.semanticVersion">{{ record.semanticVersion }}</span>
+                <small>{{ record.createdAt | date: 'mediumDate' }}</small>
+              </div>
+              <strong>{{ record.title }}</strong>
+              <div class="entry-meta">
+                <span>{{ projectLabel(record.projectId) }}</span>
+                @if (record.tags?.length) {
+                  <span class="tags">{{ record.tags!.map(t => '#' + t).join(' ') }}</span>
+                }
+              </div>
+            </button>
+          }
         }
-      }
-    </div>
+      </div>
+    </section>
 
-    <div class="detail-viewer">
-      
-      @if (!selectedRecord) {
-        <div class="empty-detail">
-          <p>Select an archive entry from the timeline to pull down live record information.</p>
+    <!-- Right Detail Panel -->
+    <section class="panel detail-panel">
+      @if (selectedRecord(); as rec) {
+        <div class="detail-head">
+          <div>
+            <div class="meta-line">
+              <span class="badge" [class]="rec.semanticVersion">{{ rec.semanticVersion }}</span>
+              <span class="mono-dim">{{ projectLabel(rec.projectId) }}</span>
+              <span class="mono-dim">{{ rec.createdAt | date: 'medium' }}</span>
+            </div>
+            <h2>{{ rec.title }}</h2>
+          </div>
+
+          <button
+            type="button"
+            class="danger"
+            [disabled]="deletingId() === rec.id"
+            (click)="deleteRecord(rec)"
+          >
+            {{ deletingId() === rec.id ? 'Deleting…' : 'Delete' }}
+          </button>
+        </div>
+
+        <div class="detail-body">
+          <div class="meta-editor">
+            <label>
+              <span>Title</span>
+              <input type="text" [ngModel]="editTitle()" (ngModelChange)="editTitle.set($event)" />
+            </label>
+            <label>
+              <span>Tags (comma-separated)</span>
+              <input type="text" [ngModel]="editTags()" (ngModelChange)="editTags.set($event)" />
+            </label>
+            <button type="button" [disabled]="savingEdit() || !editTitle().trim()" (click)="saveMetadata()">
+              {{ savingEdit() ? 'Saving…' : 'Save metadata' }}
+            </button>
+          </div>
+
+          <div class="section-block">
+            <div class="block-head">
+              <h3>Markdown release notes</h3>
+              <button type="button" class="plain" (click)="copyContent(rec.markdownNotes)">Copy</button>
+            </div>
+            <pre class="code-block">{{ rec.markdownNotes }}</pre>
+          </div>
+
+          @if (rec.executiveSummary) {
+            <div class="section-block">
+              <div class="block-head">
+                <h3>Executive summary</h3>
+                <button type="button" class="plain" (click)="copyContent(rec.executiveSummary)">Copy</button>
+              </div>
+              <p class="summary-text">{{ rec.executiveSummary }}</p>
+            </div>
+          }
+
+          <div class="section-block">
+            <div class="block-head">
+              <h3>Social post</h3>
+              <button type="button" class="plain" (click)="copyContent(rec.socialPost)">Copy</button>
+            </div>
+            <p class="summary-text">{{ rec.socialPost }}</p>
+          </div>
+
+          <div class="section-block">
+            <div class="block-head">
+              <h3>Raw diff input</h3>
+              <button type="button" class="plain" (click)="copyContent(rec.rawInput)">Copy</button>
+            </div>
+            <pre class="code-block diff">{{ rec.rawInput }}</pre>
+          </div>
         </div>
       } @else {
-        <div class="detail-content">
-          <div class="detail-meta">
-            <span class="version-badge" [ngClass]="selectedRecord.semanticVersion ? selectedRecord.semanticVersion.toLowerCase() : ''">
-              {{ selectedRecord.semanticVersion }} Package
-            </span>
-            <h3>{{ selectedRecord.title }}</h3>
-            <p class="timestamp">Archived on: {{ selectedRecord.createdAt ? (selectedRecord.createdAt | date:'medium') : 'Unknown Date' }}</p>
-          </div>
-
-          <div class="display-section">
-            <h5>Generated Release Output</h5>
-            <pre class="code-display">{{ selectedRecord.markdownNotes }}</pre>
-          </div>
-
-          <div class="display-section">
-            <h5>Social Copywrite Record</h5>
-            <p class="social-display">{{ selectedRecord.socialPost }}</p>
-          </div>
-
-          <div class="display-section">
-            <h5>Raw System Input Data (Original Diff Summary)</h5>
-            <pre class="raw-display">{{ selectedRecord.rawInput }}</pre>
-          </div>
-        </div>
+        <div class="empty">Select a release on the left to inspect its notes, tags, and diff.</div>
       }
-
-    </div>
+    </section>
   </div>
-</div>
+</main>
+
+@if (showImpactModal()) {
+  <app-career-impact-modal
+    [projects]="projects()"
+    [initialProjectId]="modalProjectId()"
+    (close)="showImpactModal.set(false)"
+  ></app-career-impact-modal>
+}

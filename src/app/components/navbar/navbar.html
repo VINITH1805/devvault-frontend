@@ -1,26 +1,61 @@
-<nav class="global-navbar">
-  <div class="nav-brand">
-    <span class="logo">🏛️</span>
-    <span class="title">DevVault</span>
-  </div>
-
-  <div class="nav-links">
-    <a routerLink="/dashboard" routerLinkActive="active" class="nav-item">
-      ⚙️ My Workspace
+<header class="topbar">
+  <div class="wrap bar">
+    <a routerLink="/dashboard" class="brand" aria-label="DevVault home">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
+          <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+          <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+        </svg>
+      </span>
+      <span>DevVault</span>
     </a>
-    <a routerLink="/history" routerLinkActive="active" class="nav-item">
-      🗄️ My Vault
-    </a>
-  </div>
 
-  <div class="nav-auth">
-    <button *ngIf="!authService.isAuthenticated()" class="btn-auth-github" (click)="loginWithGitHub()">
-      Log in with GitHub
-    </button>
+    <nav aria-label="Primary">
+      <a routerLink="/dashboard" routerLinkActive="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect width="7" height="9" x="3" y="3" rx="1" />
+          <rect width="7" height="5" x="14" y="3" rx="1" />
+          <rect width="7" height="9" x="14" y="12" rx="1" />
+          <rect width="7" height="5" x="3" y="16" rx="1" />
+        </svg>
+        My Workspace
+      </a>
 
-    <div *ngIf="authService.isAuthenticated()" class="user-profile">
-      <span class="greeting" title="{{ authService.getUsername() }}">Hi, {{ authService.getUsername() }}</span>
-      <button class="btn-logout" (click)="logout()">Logout</button>
+      <a routerLink="/history" routerLinkActive="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect width="20" height="5" x="2" y="3" rx="1" />
+          <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+          <path d="M10 12h4" />
+        </svg>
+        My Vault
+      </a>
+
+      @if (authService.isLoggedIn()) {
+        <a routerLink="/sessions" routerLinkActive="active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="14" height="20" x="5" y="2" rx="2" />
+            <path d="M12 18h.01" />
+          </svg>
+          Sessions
+        </a>
+      }
+    </nav>
+
+    <div class="identity">
+      @if (authService.isLoggedIn()) {
+        <span class="status"><b></b>Live</span>
+        <span class="user-label" [title]="displayName()">{{ displayName() }}</span>
+        @if (authService.user()?.avatarUrl) {
+          <img class="avatar-img" [src]="authService.user()!.avatarUrl" [alt]="displayName()" />
+        } @else {
+          <span class="avatar">{{ initials() }}</span>
+        }
+        <button type="button" class="btn-ghost" (click)="logout()">Logout</button>
+      } @else {
+        <span class="status muted"><b class="offline"></b>Signed out</span>
+        <button type="button" class="btn-accent" (click)="goToLogin()">Sign in</button>
+      }
     </div>
   </div>
-</nav>
+</header>
