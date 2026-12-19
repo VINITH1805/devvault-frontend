@@ -1,8 +1,7 @@
-import { Component, inject } from '@angular/core';
-import { RouterModule } from '@angular/router';
-import { Auth } from '../../services/auth';
 import { CommonModule } from '@angular/common';
-import { environment } from '../../../environments/environment';
+import { Component, inject } from '@angular/core';
+import { Router, RouterModule } from '@angular/router';
+import { Auth } from '../../services/auth';
 
 @Component({
   selector: 'app-navbar',
@@ -11,14 +10,14 @@ import { environment } from '../../../environments/environment';
   styleUrl: './navbar.scss',
 })
 export class Navbar {
+  private router = inject(Router);
   authService = inject(Auth);
 
-  loginWithGitHub() {
-    window.location.href = `${environment.apiUrl}/api/auth/login`;
+  loginWithGitHub(): void {
+    this.router.navigate(['/login']);
   }
 
-  logout() {
+  logout(): void {
     this.authService.logout();
-    window.location.href = '/dashboard';
   }
 }
