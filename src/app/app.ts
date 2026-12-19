@@ -1,32 +1,27 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterOutlet } from '@angular/router';
+import { Component, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { Navbar } from './components/navbar/navbar';
-import { Auth } from './services/auth';
 
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet, Navbar],
   templateUrl: './app.html',
-  styleUrl: './app.scss'
+  styleUrl: './app.scss',
 })
-export class App implements OnInit {
-  private route = inject(ActivatedRoute);
+export class App {
   private router = inject(Router);
-  private authService = inject(Auth);
+  showChrome = signal(true);
 
-  ngOnInit() {
-    // When the app loads, check the URL for "?token=xyz..."
-    this.route.queryParams.subscribe(params => {
-      if (params['token']) {
-        this.authService.setToken(params['token']);
-        
-        // Clean the token out of the URL bar so it looks pretty!
-        this.router.navigate([], {
-          queryParams: { token: null },
-          queryParamsHandling: 'merge',
-          replaceUrl: true
-        });
-      }
-    });
+  constructor() {
+    const updateChrome = (url: string) => {
+      const clean = url.split('?')[0];
+      this.showChrome.set(!clean.startsWith('/login') && !clean.startsWith('/auth/callback'));
+    };
+
+    updateChrome(this.router.url);
+    this.router.events
+      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+      .subscribe((event) => updateChrome(event.urlAfterRedirects));
   }
 }
