@@ -1,6 +1,8 @@
 <div class="controls">
   <button type="button" (click)="sample.emit()" [disabled]="busy()">Load sample</button>
-  <app-github-import [busy]="busy()" (imported)="imported.emit($event)" />
+  @if (!demo) {
+    <app-github-import [busy]="busy()" (imported)="imported.emit($event)" />
+  }
   <button type="button" class="end" (click)="cleared.emit()" [disabled]="busy() || !rawGitDiff()">
     Clear
   </button>

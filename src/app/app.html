@@ -8,7 +8,11 @@
   @if (showChrome()) {
     <footer class="app-footer">
       <div class="footer-content">
-        <p>Synthesized by AI. <strong>Always verify</strong> before you ship.</p>
+        @if (demo) {
+          <p>Demo drafts use local templates. <strong>No data is sent to AI.</strong></p>
+        } @else {
+          <p>Synthesized by AI. <strong>Always verify</strong> before you ship.</p>
+        }
       </div>
     </footer>
   }

@@ -76,7 +76,9 @@
     </nav>
 
     <div class="identity">
-      @if (authService.isLoggedIn()) {
+      @if (demo) {
+        <a class="exit-demo" href="/login">Exit demo</a>
+      } @else if (authService.isLoggedIn()) {
         <details #account (keydown.escape)="closeAccount(true)">
           <summary aria-label="Account menu" title="Account menu">
             @if (authService.user()?.avatarUrl && !imageFailed()) {
@@ -126,3 +128,8 @@
     </div>
   </div>
 </header>
+@if (demo) {
+  <aside class="demo-info">
+    <strong>Demo</strong> Sample output · Changes reset on reload or exit.
+  </aside>
+}

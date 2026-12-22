@@ -194,3 +194,31 @@ section p {
     padding: 10px;
   }
 }
+
+.demo-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 16px;
+  border-top: 1px solid #ffffff24;
+  padding-top: 16px;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  span {
+    font-size: 12px;
+    color: #c5c6d4;
+    font-weight: 400;
+  }
+  &:hover span {
+    color: var(--accent);
+  }
+}
+@media (max-height: 540px) {
+  .demo-link {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}

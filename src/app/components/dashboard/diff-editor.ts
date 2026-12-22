@@ -1,6 +1,16 @@
+import { DEMO_MODE } from '../../demo/mode';
 import { GithubImport } from './github-import';
 import { ReleaseAudience } from '../../models/vault.model';
-import { model, Component, computed, ElementRef, viewChild, input, output } from '@angular/core';
+import {
+  inject,
+  model,
+  Component,
+  computed,
+  ElementRef,
+  viewChild,
+  input,
+  output,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 @Component({
   selector: 'app-diff-editor',
@@ -9,6 +19,7 @@ import { FormsModule } from '@angular/forms';
   styleUrl: './diff-editor.scss',
 })
 export class DiffEditor {
+  readonly demo = inject(DEMO_MODE);
   readonly audiences: ReleaseAudience[] = ['Technical', 'Executive', 'Social'];
 
   readonly audience = model.required<ReleaseAudience>();

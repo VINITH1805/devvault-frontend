@@ -1,3 +1,4 @@
+import { DEMO_MODE } from '../../demo/mode';
 import { Subscription, catchError, finalize, of } from 'rxjs';
 import { ReleasePreview } from './release-preview';
 import { DiffEditor } from './diff-editor';
@@ -52,6 +53,7 @@ const SAMPLE_DIFF = `diff --git a/src/auth/session.ts b/src/auth/session.ts
   styleUrl: './dashboard.scss',
 })
 export class Dashboard implements OnInit {
+  readonly demo = inject(DEMO_MODE);
   private api = inject(Api);
   private auth = inject(Auth);
   private projectService = inject(ProjectService);
@@ -66,7 +68,7 @@ export class Dashboard implements OnInit {
   readonly showProjectModal = signal(false);
 
   private readonly result = viewChild.required<ElementRef<HTMLElement>>('result');
-  rawGitDiff = signal('');
+  rawGitDiff = signal(this.demo ? SAMPLE_DIFF : '');
   readonly hasInput = computed(() => !!this.rawGitDiff().trim());
   releaseTitle = signal('');
   tagsInput = signal('');
@@ -245,7 +247,7 @@ export class Dashboard implements OnInit {
     const title = this.releaseTitle().trim();
     if (!notes || !title || this.busy() || this.loadingProjects()) return;
 
-    if (!this.auth.isAuthenticated()) {
+    if (!this.demo && !this.auth.isAuthenticated()) {
       this.errorMessage.set('Please sign in to commit releases to your vault.');
       return;
     }

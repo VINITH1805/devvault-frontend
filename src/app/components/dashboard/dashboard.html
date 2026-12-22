@@ -61,10 +61,17 @@
         (changed)="changeDiff($event)"
         (cleared)="clearEditor()"
       />
-      <small class="privacy"
-        >Remove secrets before generating. The API receives your diff for AI processing. Committing
-        saves the original diff too.</small
-      >
+      @if (demo) {
+        <small class="privacy"
+          >Try the sample diff or paste public notes. Demo drafts use local templates and stay in
+          this tab.</small
+        >
+      } @else {
+        <small class="privacy"
+          >Remove secrets before generating. The API receives your diff for AI processing.
+          Committing saves the original diff too.</small
+        >
+      }
       <button
         type="button"
         id="generate"
