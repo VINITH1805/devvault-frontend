@@ -15,6 +15,11 @@ export class ProjectService {
   readonly projects = this._projects.asReadonly();
   readonly selectedProjectId = signal<string | null>(null);
 
+  reset(): void {
+    this._projects.set([]);
+    this.selectedProjectId.set(null);
+  }
+
   loadProjects(): Observable<Project[]> {
     return this.http
       .get<Project[]>(`${this.apiUrl}/api/projects`)
@@ -24,8 +29,10 @@ export class ProjectService {
   createProject(request: ProjectRequest): Observable<Project> {
     return this.http.post<Project>(`${this.apiUrl}/api/projects`, request).pipe(
       tap((created) => {
-        this._projects.update((curr) => [...curr, created].sort((a, b) => a.name.localeCompare(b.name)));
-      })
+        this._projects.update((curr) =>
+          [...curr, created].sort((a, b) => a.name.localeCompare(b.name)),
+        );
+      }),
     );
   }
 
@@ -33,9 +40,9 @@ export class ProjectService {
     return this.http.put<Project>(`${this.apiUrl}/api/projects/${id}`, request).pipe(
       tap((updated) => {
         this._projects.update((curr) =>
-          curr.map((p) => (p.id === id ? updated : p)).sort((a, b) => a.name.localeCompare(b.name))
+          curr.map((p) => (p.id === id ? updated : p)).sort((a, b) => a.name.localeCompare(b.name)),
         );
-      })
+      }),
     );
   }
 
@@ -46,7 +53,7 @@ export class ProjectService {
         if (this.selectedProjectId() === id) {
           this.selectedProjectId.set(null);
         }
-      })
+      }),
     );
   }
 }

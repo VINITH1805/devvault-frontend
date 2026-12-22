@@ -1,0 +1,71 @@
+@if (generating()) {
+  <div class="state" role="status">
+    <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <h3>Writing your release package…</h3>
+    <p>Preparing release notes, an executive summary and a social post.</p>
+  </div>
+} @else if (!ready()) {
+  <div class="state">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 172 114"
+      fill="none"
+      stroke-linejoin="round"
+      stroke-width="1.6"
+    >
+      <g stroke="#79639c" fill="#282339">
+        <rect x="39" y="25" width="62" height="73" rx="8" transform="rotate(-16 70 62)" />
+        <rect x="71" y="25" width="62" height="73" rx="8" transform="rotate(16 102 62)" />
+      </g>
+      <g stroke="currentColor">
+        <path fill="#322630" d="M62 10h37l18 18v56q0 8-8 8H62q-8 0-8-8V18q0-8 8-8Z" />
+        <path d="M99 10v14q0 4 4 4h14M66 38h22M66 68h23M25 27h10m-5-5v10m105 52h10m-5-5v10" />
+        <path fill="currentColor" d="M137 10q1 12 12 13-11 1-12 13-1-12-12-13 11-1 12-13Z" />
+      </g>
+      <path stroke="#c3abef" d="M66 50h39M66 59h32M23 81h6m-3-3v6" />
+    </svg>
+    <h3>{{ hasInput() ? 'Ready to generate' : 'Start with a code change' }}</h3>
+    <p>
+      {{
+        hasInput()
+          ? 'Choose your audience, then select Generate release package to review the drafts here.'
+          : 'Paste commit notes or import a GitHub diff to create release notes, an executive summary and a social post.'
+      }}
+    </p>
+    @if (!hasInput()) {
+      <button type="button" (click)="sample.emit()">
+        Try a sample diff <span aria-hidden="true">→</span>
+      </button>
+    }
+  </div>
+} @else {
+  <div class="toolbar">
+    @if (format() === 'markdown') {
+      <button type="button" (click)="source.set(!source())">
+        {{ source() ? 'Preview' : 'View source' }}
+      </button>
+      <button type="button" (click)="download.emit()">Download .md</button>
+    }
+    <span>{{ words() }} {{ words() === 1 ? 'word' : 'words' }}</span>
+    <button type="button" [disabled]="!words()" (click)="copy.emit()">
+      Copy {{ format() === 'markdown' ? 'Markdown' : 'text' }}
+    </button>
+  </div>
+  @for (key of [format() + source()]; track key) {
+    <div class="draft-pre" role="region" tabindex="0" [attr.aria-label]="format() + ' draft'">
+      @if (!words()) {
+        No content returned for this format.
+      } @else if (format() !== 'markdown' || source()) {
+        <div [class.code]="format() === 'markdown'">{{ content() }}</div>
+      } @else {
+        @for (line of lines(); track $index) {
+          @if (line.kind === 'heading') {
+            <h3>{{ line.text }}</h3>
+          } @else if (line.kind !== 'marker') {
+            <div [class]="line.kind">{{ line.text }}</div>
+          }
+        }
+      }
+    </div>
+  }
+}

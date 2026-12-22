@@ -1,48 +1,98 @@
-<section class="sessions-page">
-  <div class="head">
+<main class="sessions-page">
+  <header>
     <div>
       <h1>Active sessions</h1>
-      <p>Manage devices signed in with rotating refresh tokens.</p>
+      <p>Review where you’re signed in to DevVault.</p>
     </div>
-
-    <div class="actions">
-      <button type="button" (click)="loadSessions()" [disabled]="loading()">Refresh</button>
-      <button type="button" class="danger" (click)="logoutAllDevices()" [disabled]="revokingAll() || sessions().length === 0">
-        {{ revokingAll() ? 'Signing out…' : 'Log out all devices' }}
-      </button>
-    </div>
-  </div>
-
+    <button (click)="loadSessions()" [disabled]="busy()">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 10a9 9 0 1 0 -1 7M21 4v6h-6" /></svg>
+      {{ loading() ? 'Refreshing…' : 'Refresh' }}
+    </button>
+  </header>
   @if (error()) {
-    <div class="panel empty" role="alert">{{ error() }}</div>
-  } @else if (loading()) {
-    <div class="panel empty">Loading sessions…</div>
-  } @else if (sessions().length === 0) {
-    <div class="panel empty">No active sessions found.</div>
+    <div role="alert" class="panel">{{ error() }} Select Refresh to try again.</div>
+  } @else if (!devices().length) {
+    <div class="panel" role="status">
+      {{ loading() ? 'Loading sessions…' : 'No active sessions found.' }}
+    </div>
   } @else {
-    <div class="panel list">
-      @for (session of sessions(); track session.id) {
-        <div class="row">
-          <div class="main">
-            <div class="title-line">
-              <strong>{{ providerLabel(session.provider) }}</strong>
-              @if (session.isCurrent) {
-                <span class="badge current">Current device</span>
+    <div class="list" [attr.aria-busy]="loading()">
+      @for (device of devices(); track device.id) {
+        <article class="panel" [class.current]="device.isCurrent">
+          <div class="icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              @switch (device.kind) {
+                @case ('mobile') {
+                  <rect x="5.5" y="2" width="13" height="20" rx="2.5" />
+                  <path d="M11 18.5h2" />
+                }
+                @case ('desktop') {
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="M8 21h8m-4-4v4" />
+                }
+                @default {
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M9 9a3 3 0 1 1 4 3l-1 2m0 3h.01" />
+                }
+              }
+            </svg>
+          </div>
+          <div class="info">
+            <div class="title">
+              <h2>{{ device.label }}</h2>
+              @if (device.isCurrent) {
+                <span class="badge">This session</span>
               }
             </div>
-            <small class="ua">{{ session.userAgent || 'Unknown browser / client' }}</small>
+            <p>Signed in with {{ providerLabel(device.provider) }}</p>
           </div>
-
-          <div class="dates">
-            <small>Created {{ session.createdAt | date: 'medium' }}</small>
-            <small>Expires {{ session.expiresAt | date: 'mediumDate' }}</small>
-          </div>
-
-          @if (session.isCurrent) {
-            <button type="button" (click)="logoutCurrent()">Log out</button>
+          @if (device.isCurrent) {
+            <button class="local" [disabled]="busy()" (click)="logoutCurrent()">
+              {{ signingOut() ? 'Logging out…' : 'Log out here' }}
+            </button>
           }
-        </div>
+          <dl>
+            <div>
+              <dt>Session created</dt>
+              <dd>{{ device.createdAt | date: 'MMM d, y · h:mm a' }}</dd>
+            </div>
+            <div>
+              <dt>Expires</dt>
+              <dd>{{ device.expiresAt | date: 'MMM d, y · h:mm a' }}</dd>
+            </div>
+          </dl>
+          @if (device.userAgent) {
+            <details>
+              <summary>Browser details</summary>
+              <code>{{ device.userAgent }}</code>
+            </details>
+          }
+        </article>
       }
     </div>
   }
-</section>
+  @if (devices().length || error()) {
+    <section class="panel">
+      <div>
+        <h2>Log out everywhere</h2>
+        <p>This includes the browser you’re using now.</p>
+      </div>
+      <button class="danger" [disabled]="busy()" (click)="confirmAll.showModal()">
+        {{ revokingAll() ? 'Logging out…' : 'Log out all devices' }}
+      </button>
+    </section>
+  }
+  <dialog #confirmAll aria-labelledby="confirm-heading" aria-describedby="confirm-copy">
+    <h2 id="confirm-heading">Log out of all devices?</h2>
+    <p id="confirm-copy">
+      You’ll need to sign in again on every device, including this one. Save any unfinished work
+      first.
+    </p>
+    <div class="actions">
+      <button autofocus (click)="confirmAll.close()">Cancel</button>
+      <button class="danger" (click)="confirmAll.close(); logoutAllDevices()">
+        Log out all devices
+      </button>
+    </div>
+  </dialog>
+</main>

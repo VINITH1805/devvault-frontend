@@ -1,5 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  viewChild,
+  ElementRef,
+  HostListener,
+  signal,
+} from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { Auth } from '../../services/auth';
 
@@ -12,6 +20,23 @@ import { Auth } from '../../services/auth';
 export class Navbar {
   private router = inject(Router);
   authService = inject(Auth);
+
+  readonly imageFailed = signal(false);
+  private account = viewChild<ElementRef<HTMLDetailsElement>>('account');
+
+  @HostListener('document:click', ['$event'])
+  @HostListener('document:focusin', ['$event'])
+  dismissOutside(event: Event): void {
+    const panel = this.account()?.nativeElement;
+    if (panel?.open && !event.composedPath().includes(panel)) this.closeAccount();
+  }
+
+  closeAccount(restoreFocus = false): void {
+    const panel = this.account()?.nativeElement;
+    if (!panel?.open) return;
+    panel.open = false;
+    if (restoreFocus) panel.querySelector('summary')?.focus();
+  }
 
   readonly initials = computed(() => {
     const u = this.authService.user();

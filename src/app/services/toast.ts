@@ -20,6 +20,16 @@ export class Toast {
     }, durationMs);
   }
 
+  async copy(text: string): Promise<void> {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.show('Copied to clipboard.');
+    } catch {
+      this.show('Clipboard unavailable. Select and copy the text manually.');
+    }
+  }
+
   clear(): void {
     if (this.timerId) {
       clearTimeout(this.timerId);

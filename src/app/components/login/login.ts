@@ -1,8 +1,8 @@
+import { Showcase } from './showcase';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { OAuthProvider } from '../../models/auth.model';
 import { Auth } from '../../services/auth';
-import { SkylineCanvas } from '../skyline-canvas/skyline-canvas';
 
 const ERROR_MESSAGES: Record<string, string> = {
   login_failed: 'Sign-in was cancelled or failed. Please try again.',
@@ -15,7 +15,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 @Component({
   selector: 'app-login',
-  imports: [SkylineCanvas],
+  imports: [Showcase],
   templateUrl: './login.html',
   styleUrl: './login.scss',
 })
@@ -33,7 +33,7 @@ export class Login implements OnInit {
     const errorKey = this.route.snapshot.queryParamMap.get('error');
     if (errorKey) {
       this.errorMessage.set(
-        ERROR_MESSAGES[errorKey] ?? 'Unable to complete sign-in. Please try again.'
+        ERROR_MESSAGES[errorKey] ?? 'Unable to complete sign-in. Please try again.',
       );
     }
 

@@ -56,7 +56,9 @@ export class Api {
     return this.http.delete<void>(`${this.apiUrl}/api/vault/${id}`);
   }
 
-  exportChangelog(filters?: Pick<VaultHistoryFilters, 'projectId' | 'general' | 'tag'>): Observable<Blob> {
+  exportChangelog(
+    filters?: Pick<VaultHistoryFilters, 'projectId' | 'general' | 'tag'>,
+  ): Observable<Blob> {
     let params = new HttpParams();
     if (filters?.general) {
       params = params.set('general', 'true');

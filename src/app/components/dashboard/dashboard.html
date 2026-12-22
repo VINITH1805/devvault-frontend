@@ -5,16 +5,22 @@
     </div>
     <div class="intro-copy">
       <h1>My Workspace</h1>
-      <p>Transform raw diffs into structured release notes, executive summaries, and social copy.</p>
+      <p>Turn code changes into release notes and team updates.</p>
     </div>
   </section>
 
   <div class="pair">
     <!-- Input Panel -->
-    <section class="panel input-panel">
+    <section #editor class="panel input-panel">
       <div class="head">
         <h2>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
             <rect width="18" height="18" x="3" y="3" rx="2" />
             <path d="m7 15 3-3-3-3" />
             <path d="M12 15h5" />
@@ -25,6 +31,7 @@
         <div class="project-picker">
           <select
             aria-label="Target project"
+            [disabled]="loadingProjects() || busy()"
             [ngModel]="selectedProjectId() ?? ''"
             (ngModelChange)="onProjectChange($event)"
           >
@@ -33,164 +40,169 @@
               <option [value]="project.id">{{ project.name }}</option>
             }
           </select>
-          <button type="button" class="mini-btn" (click)="openProjectModal()" title="New project">+ Project</button>
+          <button
+            type="button"
+            class="mini-btn"
+            [disabled]="busy() || loadingProjects()"
+            (click)="openProjectModal()"
+            title="New project"
+          >
+            + Project
+          </button>
         </div>
       </div>
 
-      <div class="controls">
-        <button type="button" (click)="loadSample()" [disabled]="isGenerating()">Load sample</button>
-        <button type="button" class="end" (click)="clearEditor()" [disabled]="isGenerating()">Clear</button>
-      </div>
+      <app-diff-editor
+        [(audience)]="audience"
+        [rawGitDiff]="rawGitDiff()"
+        [busy]="busy()"
+        (sample)="loadSample()"
+        (imported)="clearEditor(); changeDiff($event)"
+        (changed)="changeDiff($event)"
+        (cleared)="clearEditor()"
+      />
+      <small class="privacy"
+        >Remove secrets before generating. The API receives your diff for AI processing. Committing
+        saves the original diff too.</small
+      >
+      <button
+        type="button"
+        id="generate"
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+        class="primary"
+        [disabled]="busy() || !hasInput()"
+        (click)="generateNotes()"
+      >
+        {{
+          isGenerating()
+            ? 'Generating…'
+            : generatedNotes()
+              ? 'Regenerate package'
+              : 'Generate release package'
+        }}
+      </button>
+    </section>
 
-      <div class="editor">
-        <div class="file">
-          <span>changes.diff</span>
-          <span class="end">{{ diffStats() }}</span>
-        </div>
-
-        <div class="codebox">
-          <pre #paintPre class="paint" aria-hidden="true">@for (line of paintedLines(); track line.num) {<span class="line" [class]="line.cls"><em>{{ line.num }}</em>{{ line.content }}</span>}</pre>
-          <textarea
-            #sourceArea
-            aria-label="Code changes"
-            spellcheck="false"
-            wrap="off"
-            placeholder="Paste a git diff or commit notes…"
-            [disabled]="isGenerating()"
-            [ngModel]="rawGitDiff()"
-            (ngModelChange)="rawGitDiff.set($event)"
-            (scroll)="syncScroll()"
-          ></textarea>
-        </div>
-      </div>
-
-      <div class="audience">
-        <span>Audience</span>
-        <div class="segment" role="group" aria-label="Target audience">
-          @for (item of audiences; track item) {
-            <button
-              type="button"
-              [class.active]="audience() === item"
-              (click)="setAudience(item)"
-            >
-              {{ item }}
-            </button>
-          }
-        </div>
+    <!-- Output Panel -->
+    <section #result class="panel output-panel" aria-label="Release package">
+      <div class="head">
+        <h2>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path d="M5 3h9l5 5v13H5zM14 3v5h5M8 12h8M8 16h6" />
+          </svg>
+          Release package
+        </h2>
+        @if (!isGenerating() && generatedNotes(); as notes) {
+          <span class="badge" [class]="notes.semanticVersion">{{ notes.semanticVersion }}</span>
+        }
       </div>
 
       @if (errorMessage()) {
         <div class="alert" role="alert">{{ errorMessage() }}</div>
       }
-
-      <button
-        type="button"
-        id="generate"
-        class="primary"
-        [disabled]="isGenerating() || !rawGitDiff().trim()"
-        (click)="generateNotes()"
-      >
-        {{ isGenerating() ? 'Synthesizing package…' : 'Generate release package' }}
-        <kbd>Ctrl ↵</kbd>
-      </button>
-    </section>
-
-    <!-- Output Panel -->
-    <section class="panel output-panel">
-      <div class="head">
-        <h2>Release package</h2>
-        @if (generatedNotes(); as notes) {
-          <span class="badge" [class]="notes.semanticVersion">{{ notes.semanticVersion }}</span>
-        }
-      </div>
-
-      <div class="tabs" role="tablist">
-        <button type="button" [class.active]="activeTab() === 'markdown'" (click)="setTab('markdown')">Markdown</button>
-        <button type="button" [class.active]="activeTab() === 'executive'" (click)="setTab('executive')">Executive</button>
-        <button type="button" [class.active]="activeTab() === 'social'" (click)="setTab('social')">Social</button>
-      </div>
-
+      @if (generatedNotes() && !isGenerating()) {
+        <div class="tabs" role="group" aria-label="Output format">
+          <button
+            type="button"
+            [class.active]="activeTab() === 'markdown'"
+            [attr.aria-pressed]="activeTab() === 'markdown'"
+            (click)="setTab('markdown')"
+          >
+            Markdown
+          </button>
+          <button
+            type="button"
+            [class.active]="activeTab() === 'executive'"
+            [attr.aria-pressed]="activeTab() === 'executive'"
+            (click)="setTab('executive')"
+          >
+            Executive
+          </button>
+          <button
+            type="button"
+            [class.active]="activeTab() === 'social'"
+            [attr.aria-pressed]="activeTab() === 'social'"
+            (click)="setTab('social')"
+          >
+            Social
+          </button>
+        </div>
+      }
       <div class="doc">
-        @if (isGenerating()) {
-          <div class="empty-state">
-            <div class="spinner" aria-hidden="true"></div>
-            <p>Gemini is synthesizing release notes and career impact signals…</p>
-          </div>
-        } @else if (generatedNotes(); as notes) {
-          <div class="meta-bar">
-            @if (notes.generationMetadata; as meta) {
-              <span>{{ meta.modelUsed }} · {{ meta.durationMs }}ms</span>
-            } @else {
-              <span>Draft ready</span>
-            }
-            <button type="button" class="plain" (click)="copyActiveTab()">Copy tab</button>
-          </div>
-
-          <pre class="draft-pre">{{ activeTabContent() }}</pre>
-
+        <app-release-preview
+          [generating]="isGenerating()"
+          [ready]="!!generatedNotes()"
+          [hasInput]="hasInput()"
+          [content]="activeTabContent()"
+          [format]="activeTab()"
+          (sample)="loadSample(); editor.scrollIntoView({ block: 'nearest' })"
+          (copy)="copyActiveTab()"
+          (download)="downloadMarkdown()"
+        />
+        @if (generatedNotes() && !isGenerating()) {
+          @if (generatedNotes()?.generationMetadata; as meta) {
+            <small class="model">{{ meta.modelUsed }} · {{ meta.durationMs }} ms</small>
+          }
           <div class="save-form">
             <label>
               <span>Release title</span>
               <input
                 type="text"
+                [disabled]="isSaving()"
                 placeholder="e.g. Multi-provider OAuth & session rotation"
                 [ngModel]="releaseTitle()"
                 (ngModelChange)="releaseTitle.set($event)"
               />
             </label>
             <label>
-              <span>Tags (comma-separated)</span>
+              <span>Tags (optional)</span>
               <input
                 type="text"
+                [disabled]="isSaving()"
                 placeholder="auth, security, api"
+                aria-describedby="tag-help"
                 [ngModel]="tagsInput()"
                 (ngModelChange)="tagsInput.set($event)"
               />
             </label>
-          </div>
-        } @else {
-          <div class="empty-state">
-            <p>Paste a diff on the left and press <strong>Generate release package</strong>.</p>
+            <small id="tag-help"
+              >Separate tags with commas. Search for #auth in My Vault to find releases tagged
+              auth.</small
+            >
           </div>
         }
       </div>
-
-      <div class="foot">
-        <small>Project: {{ selectedProject()?.name ?? 'General' }}</small>
-        <button
-          type="button"
-          class="primary"
-          [disabled]="!generatedNotes() || !releaseTitle().trim() || isSaving() || saveSuccess()"
-          (click)="saveRelease()"
-        >
-          {{ saveSuccess() ? 'Committed ✓' : isSaving() ? 'Committing…' : 'Commit to vault' }}
-        </button>
-      </div>
+      @if (generatedNotes() && !isGenerating()) {
+        <div class="foot">
+          <small>Project: {{ selectedProject()?.name ?? 'General' }}</small>
+          <button
+            type="button"
+            class="primary"
+            [disabled]="
+              !generatedNotes() || !releaseTitle().trim() || isSaving() || loadingProjects()
+            "
+            (click)="saveRelease()"
+          >
+            {{ isSaving() ? 'Committing…' : 'Commit to vault' }}
+          </button>
+        </div>
+      }
     </section>
   </div>
 
-  <!-- Recent Releases Strip -->
-  <div class="sectionline">
-    <h2>Recent releases</h2>
-    <a routerLink="/history">View vault →</a>
-  </div>
-
-  <section class="panel recent-panel">
-    @if (loadingRecent()) {
-      <div class="empty-row">Loading recent releases…</div>
-    } @else if (recentReleases().length === 0) {
-      <div class="empty-row">No saved releases yet for this scope.</div>
-    } @else {
-      @for (item of recentReleases(); track item.id) {
-        <button type="button" class="row" (click)="loadRecentIntoWorkspace(item)">
-          <strong>{{ item.title }}</strong>
-          <span class="pill-tag">{{ projectNameFor(item.projectId) }}</span>
-          <span class="version">{{ item.semanticVersion }}</span>
-          <time>{{ item.createdAt | date: 'mediumDate' }}</time>
-        </button>
-      }
-    }
-  </section>
+  <app-recent-releases
+    [projects]="projects()"
+    [busy]="busy()"
+    [recentReleases]="recentReleases()"
+    [loadingRecent]="loadingRecent() || loadingProjects()"
+    (selected)="loadRecentIntoWorkspace($event)"
+  />
 </main>
 
 @if (showProjectModal()) {

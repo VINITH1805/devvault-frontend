@@ -1,5 +1,6 @@
 import {
   ApplicationConfig,
+  DestroyRef,
   inject,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
@@ -15,6 +16,18 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
     provideHttpClient(withInterceptors([authInterceptor])),
-    provideAppInitializer(() => inject(Auth).initializeSession()),
+    provideAppInitializer(() => {
+      const auth = inject(Auth);
+      const check = () => auth.checkRemoteSession();
+      const timer = window.setInterval(check, 30000);
+      window.addEventListener('focus', check);
+      document.addEventListener('visibilitychange', check);
+      inject(DestroyRef).onDestroy(() => {
+        window.clearInterval(timer);
+        window.removeEventListener('focus', check);
+        document.removeEventListener('visibilitychange', check);
+      });
+      return auth.initializeSession();
+    }),
   ],
 };

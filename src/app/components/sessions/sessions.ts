@@ -1,6 +1,8 @@
+import { describeDevice } from './device-label';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
-import { catchError, finalize, of } from 'rxjs';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { catchError, finalize, of, EMPTY } from 'rxjs';
 import { ActiveSession } from '../../models/auth.model';
 import { Auth } from '../../services/auth';
 import { Toast } from '../../services/toast';
@@ -16,7 +18,15 @@ export class Sessions implements OnInit {
   private toast = inject(Toast);
 
   sessions = signal<ActiveSession[]>([]);
-  loading = signal(true);
+  private destroyRef = inject(DestroyRef);
+  readonly devices = computed(() =>
+    this.sessions()
+      .map((session) => ({ ...session, ...describeDevice(session.userAgent) }))
+      .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent)),
+  );
+  loading = signal(false);
+  signingOut = signal(false);
+  readonly busy = computed(() => this.loading() || this.revokingAll() || this.signingOut());
   revokingAll = signal(false);
   error = signal<string | null>(null);
 
@@ -25,37 +35,41 @@ export class Sessions implements OnInit {
   }
 
   loadSessions(): void {
+    if (this.busy()) return;
     this.loading.set(true);
     this.error.set(null);
 
     this.auth
       .getActiveSessions()
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         catchError(() => {
           this.error.set('Could not load active sessions.');
           return of([] as ActiveSession[]);
         }),
-        finalize(() => this.loading.set(false))
+        finalize(() => this.loading.set(false)),
       )
       .subscribe((items) => this.sessions.set(items));
   }
 
   logoutCurrent(): void {
+    if (this.busy()) return;
+    this.signingOut.set(true);
     this.auth.logout();
   }
 
   logoutAllDevices(): void {
-    if (this.revokingAll()) return;
+    if (this.busy()) return;
     this.revokingAll.set(true);
 
     this.auth
       .logoutAll()
       .pipe(
         catchError(() => {
-          this.toast.show('Could not revoke all sessions. Try again.');
-          return of(void 0);
+          this.toast.show('Signed out locally. Could not confirm logout on other devices.');
+          return EMPTY;
         }),
-        finalize(() => this.revokingAll.set(false))
+        finalize(() => this.revokingAll.set(false)),
       )
       .subscribe(() => {
         this.toast.show('Signed out of all devices.');

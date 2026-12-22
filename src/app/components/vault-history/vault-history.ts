@@ -1,7 +1,21 @@
+import { DeleteReleaseDialog } from './delete-release-dialog';
+import { ReleasePreview } from '../dashboard/release-preview';
+import { ReleaseList } from './release-list';
+import { RouterLink } from '@angular/router';
+import { Subscription, catchError, finalize, of } from 'rxjs';
+import {
+  linkedSignal,
+  DestroyRef,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { parseTags, scopeFilters, downloadFile } from '../../release-utils';
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { catchError, finalize, of } from 'rxjs';
 import { Project } from '../../models/project.model';
 import { SavedRelease } from '../../models/vault.model';
 import { Api } from '../../services/api';
@@ -9,11 +23,17 @@ import { ProjectService } from '../../services/project';
 import { Toast } from '../../services/toast';
 import { CareerImpactModal } from '../modals/career-impact-modal/career-impact-modal';
 
-type ScopeFilter = 'all' | 'general' | string;
-
 @Component({
   selector: 'app-vault-history',
-  imports: [CommonModule, FormsModule, CareerImpactModal],
+  imports: [
+    CommonModule,
+    FormsModule,
+    CareerImpactModal,
+    ReleaseList,
+    ReleasePreview,
+    RouterLink,
+    DeleteReleaseDialog,
+  ],
   templateUrl: './vault-history.html',
   styleUrl: './vault-history.scss',
 })
@@ -23,7 +43,7 @@ export class VaultHistory implements OnInit {
   private toast = inject(Toast);
 
   readonly projects = this.projectService.projects;
-  readonly scope = signal<ScopeFilter>('all');
+  readonly scope = signal('all');
   readonly searchQuery = signal('');
 
   readonly records = signal<SavedRelease[]>([]);
@@ -35,24 +55,42 @@ export class VaultHistory implements OnInit {
   readonly showImpactModal = signal(false);
 
   // Inline editor state for selected release
-  editTitle = signal('');
-  editTags = signal('');
+  private destroyRef = inject(DestroyRef);
+  private historyRequest?: Subscription;
+  editTitle = linkedSignal(() => this.selectedRecord()?.title ?? '');
+  editTags = linkedSignal(() => this.selectedRecord()?.tags?.join(', ') ?? '');
 
+  readonly version = signal('');
+  readonly order = signal('new');
+  readonly failed = signal(false);
+  readonly editing = signal(false);
   readonly filteredRecords = computed(() => {
-    const rawQuery = this.searchQuery().trim().toLowerCase();
-    if (!rawQuery) return this.records();
-
-    const tagMatch = rawQuery.startsWith('#') ? rawQuery.slice(1) : null;
-    return this.records().filter((r) => {
-      if (tagMatch) {
-        return (r.tags ?? []).some((t) => t.toLowerCase().includes(tagMatch));
-      }
-      const inTitle = r.title.toLowerCase().includes(rawQuery);
-      const inVersion = r.semanticVersion.toLowerCase().includes(rawQuery);
-      const inTags = (r.tags ?? []).some((t) => t.toLowerCase().includes(rawQuery));
-      return inTitle || inVersion || inTags;
+    const query = this.searchQuery().trim().toLowerCase();
+    const version = this.version();
+    const matches = this.records().filter((r) => {
+      if (version && r.semanticVersion !== version) return false;
+      if (!query) return true;
+      const tagOnly = query.startsWith('#');
+      const tag = tagOnly ? query.slice(1) : query;
+      if (r.tags?.some((t) => t.toLowerCase().includes(tag))) return true;
+      return (
+        !tagOnly &&
+        [r.title, r.semanticVersion, r.markdownNotes, r.executiveSummary, r.socialPost].some(
+          (field) => field?.toLowerCase().includes(query),
+        )
+      );
     });
+    if (this.order() === 'title') return matches.sort((a, b) => a.title.localeCompare(b.title));
+    // History arrives newest first from the API.
+    return this.order() === 'old' ? matches.reverse() : matches;
   });
+
+  resetFilters(): void {
+    this.searchQuery.set('');
+    this.version.set('');
+    this.order.set('new');
+    if (this.scope() !== 'all') this.onScopeChange('all');
+  }
 
   readonly selectedRecord = computed<SavedRelease | null>(() => {
     const id = this.selectedId();
@@ -60,6 +98,31 @@ export class VaultHistory implements OnInit {
     if (!list.length) return null;
     return list.find((r) => r.id === id) ?? list[0];
   });
+
+  readonly tab = linkedSignal({
+    source: () => this.selectedRecord()?.id,
+    computation: (): string => 'markdown',
+  });
+  readonly content = computed(() => {
+    const r = this.selectedRecord();
+    if (!r) return '';
+    switch (this.tab()) {
+      case 'executive':
+        return r.executiveSummary ?? '';
+      case 'social':
+        return r.socialPost;
+      case 'diff':
+        return r.rawInput;
+      default:
+        return r.markdownNotes;
+    }
+  });
+
+  startEdit(): void {
+    this.editTitle.set(this.selectedRecord()?.title ?? '');
+    this.editTags.set(this.selectedRecord()?.tags?.join(', ') ?? '');
+    this.editing.set(true);
+  }
 
   readonly modalProjectId = computed<string | null>(() => {
     const s = this.scope();
@@ -69,7 +132,10 @@ export class VaultHistory implements OnInit {
   ngOnInit(): void {
     this.projectService
       .loadProjects()
-      .pipe(catchError(() => of([] as Project[])))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => of([] as Project[])),
+      )
       .subscribe();
 
     this.loadHistory();
@@ -81,75 +147,83 @@ export class VaultHistory implements OnInit {
   }
 
   loadHistory(): void {
+    this.historyRequest?.unsubscribe();
+    this.records.set([]);
+    this.failed.set(false);
     this.loading.set(true);
-    const s = this.scope();
-    const filters =
-      s === 'general'
-        ? { general: true }
-        : s !== 'all'
-          ? { projectId: s }
-          : undefined;
-
-    this.api
+    const filters = scopeFilters(this.scope());
+    this.historyRequest = this.api
       .getHistory(filters)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         catchError(() => {
-          this.toast.show('Could not load vault archive.');
+          this.failed.set(true);
           return of([] as SavedRelease[]);
         }),
-        finalize(() => this.loading.set(false))
+        finalize(() => this.loading.set(false)),
       )
       .subscribe((items) => {
         this.records.set(items);
-        const current = this.selectedRecord() ?? items[0] ?? null;
-        this.selectedId.set(current?.id ?? null);
-        this.syncEditFields(current);
+        this.selectedId.set(this.selectedRecord()?.id ?? null);
       });
   }
 
   selectRecord(record: SavedRelease): void {
     this.selectedId.set(record.id);
-    this.syncEditFields(record);
+    if (window.matchMedia?.('(max-width: 820px)').matches) {
+      document.getElementById('release-detail')?.focus({ preventScroll: true });
+      document.getElementById('release-detail')?.scrollIntoView({ block: 'start' });
+    }
   }
 
   saveMetadata(): void {
     const current = this.selectedRecord();
     const title = this.editTitle().trim();
-    if (!current || !title || this.savingEdit()) return;
+    if (!current || !title || this.savingEdit() || this.deletingId()) return;
 
-    const tags = this.editTags()
-      .split(',')
-      .map((t) => t.trim().replace(/^#/, ''))
-      .filter(Boolean);
-
+    const tags = parseTags(this.editTags());
     this.savingEdit.set(true);
     this.api
       .updateRelease(current.id, { title, tags })
-      .pipe(finalize(() => this.savingEdit.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.savingEdit.set(false)),
+      )
       .subscribe({
         next: (updated) => {
           this.records.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
-          this.syncEditFields(updated);
-          this.toast.show('Updated release metadata.');
+
+          this.editing.set(false);
+          this.toast.show('Release updated.');
         },
         error: () => this.toast.show('Could not update release.'),
       });
   }
 
-  deleteRecord(record: SavedRelease): void {
-    if (this.deletingId()) return;
+  readonly pendingDelete = signal<SavedRelease | null>(null);
+
+  confirmDelete(): void {
+    const record = this.pendingDelete();
+    this.pendingDelete.set(null);
+    if (
+      !record ||
+      this.deletingId() ||
+      this.savingEdit() ||
+      this.selectedRecord()?.id !== record.id
+    )
+      return;
     this.deletingId.set(record.id);
 
     this.api
       .deleteRelease(record.id)
-      .pipe(finalize(() => this.deletingId.set(null)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.deletingId.set(null)),
+      )
       .subscribe({
         next: () => {
           const remaining = this.records().filter((r) => r.id !== record.id);
           this.records.set(remaining);
-          const nextSelected = remaining[0] ?? null;
-          this.selectedId.set(nextSelected?.id ?? null);
-          this.syncEditFields(nextSelected);
           this.toast.show(`Deleted "${record.title}".`);
         },
         error: () => this.toast.show('Could not delete release.'),
@@ -160,43 +234,32 @@ export class VaultHistory implements OnInit {
     if (this.exporting()) return;
     this.exporting.set(true);
 
-    const s = this.scope();
-    const filters =
-      s === 'general'
-        ? { general: true }
-        : s !== 'all'
-          ? { projectId: s }
-          : undefined;
-
+    const filters = scopeFilters(this.scope());
     this.api
       .exportChangelog(filters)
-      .pipe(finalize(() => this.exporting.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.exporting.set(false)),
+      )
       .subscribe({
         next: (blob) => {
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = 'devvault-changelog.md';
-          a.click();
-          URL.revokeObjectURL(url);
+          downloadFile(blob, 'devvault-changelog.md');
           this.toast.show('Exported changelog Markdown.');
         },
         error: () => this.toast.show('Could not export changelog.'),
       });
   }
 
+  downloadMarkdown(record: SavedRelease): void {
+    downloadFile(new Blob([record.markdownNotes], { type: 'text/markdown' }), 'release.md');
+  }
   copyContent(text: string | null | undefined): void {
     if (!text) return;
-    navigator.clipboard?.writeText(text).then(() => this.toast.show('Copied to clipboard.'));
+    void this.toast.copy(text);
   }
 
   projectLabel(projectId?: string | null): string {
     if (!projectId) return 'General';
     return this.projects().find((p) => p.id === projectId)?.name ?? 'Project';
-  }
-
-  private syncEditFields(record: SavedRelease | null): void {
-    this.editTitle.set(record?.title ?? '');
-    this.editTags.set((record?.tags ?? []).join(', '));
   }
 }

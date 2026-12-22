@@ -1,23 +1,24 @@
+import { Subscription, catchError, finalize, of } from 'rxjs';
+import { ReleasePreview } from './release-preview';
+import { DiffEditor } from './diff-editor';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { parseTags, downloadFile } from '../../release-utils';
 import { CommonModule } from '@angular/common';
 import {
   Component,
   computed,
-  ElementRef,
+  DestroyRef,
   HostListener,
+  ElementRef,
+  viewChild,
   inject,
   OnInit,
   signal,
-  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
-import { catchError, finalize, of } from 'rxjs';
+import { RecentReleases } from './recent-releases';
 import { Project } from '../../models/project.model';
-import {
-  GenerateReleaseResponse,
-  ReleaseAudience,
-  SavedRelease,
-} from '../../models/vault.model';
+import { GenerateReleaseResponse, ReleaseAudience, SavedRelease } from '../../models/vault.model';
 import { Api } from '../../services/api';
 import { Auth } from '../../services/auth';
 import { ProjectService } from '../../services/project';
@@ -38,7 +39,15 @@ const SAMPLE_DIFF = `diff --git a/src/auth/session.ts b/src/auth/session.ts
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CommonModule, FormsModule, RouterModule, SkylineCanvas, ProjectModal],
+  imports: [
+    CommonModule,
+    FormsModule,
+    ReleasePreview,
+    DiffEditor,
+    RecentReleases,
+    SkylineCanvas,
+    ProjectModal,
+  ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
 })
@@ -48,14 +57,17 @@ export class Dashboard implements OnInit {
   private projectService = inject(ProjectService);
   private toast = inject(Toast);
 
-  private paintRef = viewChild<ElementRef<HTMLPreElement>>('paintPre');
-  private sourceRef = viewChild<ElementRef<HTMLTextAreaElement>>('sourceArea');
-
   readonly projects = this.projectService.projects;
-  readonly selectedProjectId = signal<string | null>(null);
+  private destroyRef = inject(DestroyRef);
+  private recentRequest?: Subscription;
+  readonly selectedProjectId = this.projectService.selectedProjectId;
+  readonly busy = computed(() => this.isGenerating() || this.isSaving());
+  readonly loadingProjects = signal(true);
   readonly showProjectModal = signal(false);
 
+  private readonly result = viewChild.required<ElementRef<HTMLElement>>('result');
   rawGitDiff = signal('');
+  readonly hasInput = computed(() => !!this.rawGitDiff().trim());
   releaseTitle = signal('');
   tagsInput = signal('');
   audience = signal<ReleaseAudience>('Technical');
@@ -63,14 +75,12 @@ export class Dashboard implements OnInit {
 
   isGenerating = signal(false);
   isSaving = signal(false);
-  saveSuccess = signal(false);
+
   errorMessage = signal<string | null>(null);
 
   generatedNotes = signal<GenerateReleaseResponse | null>(null);
   recentReleases = signal<SavedRelease[]>([]);
   loadingRecent = signal(false);
-
-  readonly audiences: ReleaseAudience[] = ['Technical', 'Executive', 'Social'];
 
   readonly selectedProject = computed<Project | null>(() => {
     const id = this.selectedProjectId();
@@ -78,37 +88,12 @@ export class Dashboard implements OnInit {
     return this.projects().find((p) => p.id === id) ?? null;
   });
 
-  readonly diffStats = computed(() => {
-    const text = this.rawGitDiff();
-    if (!text.trim()) return '';
-    const lines = text.split('\n');
-    let add = 0;
-    let del = 0;
-    for (const line of lines) {
-      if (line.startsWith('+') && !line.startsWith('+++')) add++;
-      else if (line.startsWith('-') && !line.startsWith('---')) del++;
-    }
-    return `${lines.length} lines · +${add} / -${del}`;
-  });
-
-  readonly paintedLines = computed(() => {
-    const text = this.rawGitDiff();
-    const lines = (text || '').split('\n');
-    return lines.map((content, idx) => {
-      let cls = '';
-      if (content.startsWith('@@')) cls = 'hunk';
-      else if (content.startsWith('+') && !content.startsWith('+++')) cls = 'add';
-      else if (content.startsWith('-') && !content.startsWith('---')) cls = 'del';
-      return { num: idx + 1, content, cls };
-    });
-  });
-
   readonly activeTabContent = computed(() => {
     const notes = this.generatedNotes();
     if (!notes) return '';
     const tab = this.activeTab();
     if (tab === 'executive') {
-      return notes.executiveSummary || 'No executive summary returned for this draft.';
+      return notes.executiveSummary || '';
     }
     if (tab === 'social') {
       return notes.socialPost || '';
@@ -119,21 +104,25 @@ export class Dashboard implements OnInit {
   ngOnInit(): void {
     this.projectService
       .loadProjects()
-      .pipe(catchError(() => of([] as Project[])))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => {
+          this.toast.show('Could not load projects.');
+          return of([] as Project[]);
+        }),
+      )
       .subscribe((list) => {
-        const persisted = this.projectService.selectedProjectId();
-        if (persisted && list.some((p) => p.id === persisted)) {
-          this.selectedProjectId.set(persisted);
-        }
+        if (!list.some((p) => p.id === this.selectedProjectId())) this.selectedProjectId.set(null);
+        this.loadingProjects.set(false);
+        this.loadRecentReleases();
       });
-
-    this.loadRecentReleases();
   }
 
   @HostListener('window:keydown', ['$event'])
   handleKeydown(event: KeyboardEvent): void {
+    if (document.querySelector('dialog[open]')) return;
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-      if (this.rawGitDiff().trim() && !this.isGenerating()) {
+      if (this.rawGitDiff().trim() && !this.busy() && !this.showProjectModal()) {
         event.preventDefault();
         this.generateNotes();
       }
@@ -143,7 +132,7 @@ export class Dashboard implements OnInit {
   onProjectChange(value: string): void {
     const id = value || null;
     this.selectedProjectId.set(id);
-    this.projectService.selectedProjectId.set(id);
+
     this.loadRecentReleases();
   }
 
@@ -157,16 +146,22 @@ export class Dashboard implements OnInit {
 
   onProjectCreated(project: Project): void {
     this.selectedProjectId.set(project.id);
-    this.projectService.selectedProjectId.set(project.id);
+
     this.showProjectModal.set(false);
     this.toast.show(`Created project "${project.name}".`);
     this.loadRecentReleases();
   }
 
   loadSample(): void {
-    this.rawGitDiff.set(SAMPLE_DIFF);
-    this.errorMessage.set(null);
+    this.clearEditor();
+    this.changeDiff(SAMPLE_DIFF);
     this.toast.show('Loaded sample diff.');
+  }
+
+  changeDiff(text: string): void {
+    this.rawGitDiff.set(text);
+    this.generatedNotes.set(null);
+    this.errorMessage.set(null);
   }
 
   clearEditor(): void {
@@ -174,20 +169,8 @@ export class Dashboard implements OnInit {
     this.generatedNotes.set(null);
     this.releaseTitle.set('');
     this.tagsInput.set('');
-    this.saveSuccess.set(false);
+
     this.errorMessage.set(null);
-  }
-
-  syncScroll(): void {
-    const source = this.sourceRef()?.nativeElement;
-    const paint = this.paintRef()?.nativeElement;
-    if (!source || !paint) return;
-    paint.scrollTop = source.scrollTop;
-    paint.scrollLeft = source.scrollLeft;
-  }
-
-  setAudience(next: ReleaseAudience): void {
-    this.audience.set(next);
   }
 
   setTab(tab: OutputTab): void {
@@ -195,12 +178,14 @@ export class Dashboard implements OnInit {
   }
 
   generateNotes(): void {
-    const diff = this.rawGitDiff().trim();
-    if (!diff || this.isGenerating()) return;
+    const diff = this.rawGitDiff();
+    if (!diff.trim() || this.busy()) return;
 
     this.isGenerating.set(true);
-    this.generatedNotes.set(null);
-    this.saveSuccess.set(false);
+    if (window.matchMedia?.('(max-width: 970px)').matches) {
+      this.result().nativeElement.scrollIntoView({ block: 'start' });
+    }
+
     this.errorMessage.set(null);
 
     this.api
@@ -209,7 +194,8 @@ export class Dashboard implements OnInit {
         audience: this.audience(),
       })
       .pipe(
-        finalize(() => this.isGenerating.set(false))
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.isGenerating.set(false)),
       )
       .subscribe({
         next: (response) => {
@@ -221,17 +207,18 @@ export class Dashboard implements OnInit {
             });
             this.releaseTitle.set(`Release ${response.semanticVersion} · ${dateStr}`);
           }
-          if (response.audience === 'Executive') this.activeTab.set('executive');
-          else if (response.audience === 'Social') this.activeTab.set('social');
+          const audience = response.audience ?? this.audience();
+          if (audience === 'Executive' && response.executiveSummary?.trim())
+            this.activeTab.set('executive');
+          else if (audience === 'Social' && response.socialPost?.trim())
+            this.activeTab.set('social');
           else this.activeTab.set('markdown');
         },
         error: (err) => {
           if (err.status === 429) {
             this.errorMessage.set('AI quota or rate limit reached. Wait a moment and retry.');
           } else if (err.status === 503 || err.status === 504 || err.status === 500) {
-            this.errorMessage.set(
-              'AI engine is temporarily busy or waking up. Try again shortly.'
-            );
+            this.errorMessage.set('AI engine is temporarily busy or waking up. Try again shortly.');
           } else if (err.status === 400) {
             this.errorMessage.set('Provide a valid diff or commit summary before generating.');
           } else {
@@ -244,26 +231,26 @@ export class Dashboard implements OnInit {
   copyActiveTab(): void {
     const text = this.activeTabContent();
     if (!text) return;
-    navigator.clipboard?.writeText(text).then(() => {
-      this.toast.show('Copied to clipboard.');
-    });
+    void this.toast.copy(text);
+  }
+
+  downloadMarkdown(): void {
+    const notes = this.generatedNotes();
+    if (notes)
+      downloadFile(new Blob([notes.markdownNotes], { type: 'text/markdown' }), 'release.md');
   }
 
   saveRelease(): void {
     const notes = this.generatedNotes();
     const title = this.releaseTitle().trim();
-    if (!notes || !title || this.isSaving()) return;
+    if (!notes || !title || this.busy() || this.loadingProjects()) return;
 
     if (!this.auth.isAuthenticated()) {
       this.errorMessage.set('Please sign in to commit releases to your vault.');
       return;
     }
 
-    const parsedTags = this.tagsInput()
-      .split(',')
-      .map((t) => t.trim().replace(/^#/, ''))
-      .filter(Boolean);
-
+    const parsedTags = parseTags(this.tagsInput());
     this.isSaving.set(true);
     this.errorMessage.set(null);
 
@@ -278,23 +265,18 @@ export class Dashboard implements OnInit {
         semanticVersion: notes.semanticVersion,
         tags: parsedTags,
       })
-      .pipe(finalize(() => this.isSaving.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.isSaving.set(false)),
+      )
       .subscribe({
         next: (saved) => {
-          this.saveSuccess.set(true);
+          this.clearEditor();
           this.toast.show(`Saved "${saved.title}" to vault.`);
-          this.recentReleases.update((curr) => [saved, ...curr.slice(0, 4)]);
-
-          setTimeout(() => {
-            this.saveSuccess.set(false);
-            this.rawGitDiff.set('');
-            this.releaseTitle.set('');
-            this.tagsInput.set('');
-            this.generatedNotes.set(null);
-          }, 1200);
+          this.loadRecentReleases();
         },
         error: () => {
-          this.errorMessage.set('Could not save release to PostgreSQL vault.');
+          this.errorMessage.set('Could not save release. Your draft is still here.');
         },
       });
   }
@@ -303,7 +285,7 @@ export class Dashboard implements OnInit {
     this.rawGitDiff.set(item.rawInput);
     this.releaseTitle.set(item.title);
     this.tagsInput.set((item.tags ?? []).join(', '));
-    this.selectedProjectId.set(item.projectId ?? null);
+    this.errorMessage.set(null);
     this.generatedNotes.set({
       semanticVersion: item.semanticVersion,
       markdownNotes: item.markdownNotes,
@@ -314,19 +296,19 @@ export class Dashboard implements OnInit {
     this.toast.show(`Loaded "${item.title}" into workspace.`);
   }
 
-  projectNameFor(projectId?: string | null): string {
-    if (!projectId) return 'General';
-    return this.projects().find((p) => p.id === projectId)?.name ?? 'Project';
-  }
-
   private loadRecentReleases(): void {
+    this.recentRequest?.unsubscribe();
     this.loadingRecent.set(true);
     const id = this.selectedProjectId();
-    this.api
-      .getHistory(id ? { projectId: id } : undefined)
+    this.recentRequest = this.api
+      .getHistory(id ? { projectId: id } : { general: true })
       .pipe(
-        catchError(() => of([] as SavedRelease[])),
-        finalize(() => this.loadingRecent.set(false))
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => {
+          this.toast.show('Could not load recent releases.');
+          return of([] as SavedRelease[]);
+        }),
+        finalize(() => this.loadingRecent.set(false)),
       )
       .subscribe((list) => this.recentReleases.set(list.slice(0, 5)));
   }

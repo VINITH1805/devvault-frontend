@@ -1,0 +1,22 @@
+<!-- Recent Releases Strip -->
+<div class="sectionline">
+  <h2>Recent releases</h2>
+  <a routerLink="/history">View vault →</a>
+</div>
+
+<section class="panel recent-panel">
+  @if (loadingRecent()) {
+    <div class="empty-row">Loading recent releases…</div>
+  } @else if (recentReleases().length === 0) {
+    <div class="empty-row">No saved releases yet for this scope.</div>
+  } @else {
+    @for (item of recentReleases(); track item.id) {
+      <button type="button" class="row" [disabled]="busy()" (click)="selected.emit(item)">
+        <strong>{{ item.title }}</strong>
+        <span class="pill-tag">{{ projectNameFor(item.projectId) }}</span>
+        <span class="version">{{ item.semanticVersion }}</span>
+        <time>{{ item.createdAt | date: 'mediumDate' }}</time>
+      </button>
+    }
+  }
+</section>
