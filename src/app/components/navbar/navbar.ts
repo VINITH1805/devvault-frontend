@@ -1,3 +1,4 @@
+import { DEMO_MODE } from '../../demo/mode';
 import { CommonModule } from '@angular/common';
 import {
   Component,
@@ -18,6 +19,7 @@ import { Auth } from '../../services/auth';
   styleUrl: './navbar.scss',
 })
 export class Navbar {
+  readonly demo = inject(DEMO_MODE);
   private router = inject(Router);
   authService = inject(Auth);
 

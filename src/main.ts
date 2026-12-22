@@ -1,5 +1,10 @@
 import { bootstrapApplication } from '@angular/platform-browser';
-import { appConfig } from './app/app.config';
 import { App } from './app/app';
 
-bootstrapApplication(App, appConfig).catch((err) => console.error(err));
+async function start() {
+  const config = /^\/demo(?:\/|$)/.test(location.pathname)
+    ? (await import('./app/demo/config')).demoConfig
+    : (await import('./app/app.config')).appConfig;
+  return bootstrapApplication(App, config);
+}
+start().catch((err) => console.error(err));

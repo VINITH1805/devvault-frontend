@@ -1,3 +1,4 @@
+import { DEMO_MODE } from './demo/mode';
 import { Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -11,6 +12,7 @@ import { Toast } from './services/toast';
   styleUrl: './app.scss',
 })
 export class App {
+  readonly demo = inject(DEMO_MODE);
   private router = inject(Router);
   showChrome = signal(false);
   private toastService = inject(Toast);
