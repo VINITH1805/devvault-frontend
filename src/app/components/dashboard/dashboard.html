@@ -1,94 +1,213 @@
-<div class="dashboard-container">
-  <header class="dashboard-header">
-    <h1>DevVault <span class="badge">AI Engine v2.5</span></h1>
-    <p>Transform messy commit details and git diffs into structured architectural release notes instantly.</p>
-  </header>
-
-  <div class="workspace-grid">
-    <div class="panel input-panel">
-      <h3>1. Paste Code Changes</h3>
-      <textarea [(ngModel)]="rawGitDiff"
-        placeholder="Example: fixed login bug. updated database schema to include phone numbers. refactored auth controller..."
-        [disabled]="isLoading">
-      </textarea>
-
-      <!-- NATIVE TOAST NOTIFICATION -->
-      @if (errorMessage) {
-      <div class="toast-notification">
-        <div class="toast-content">
-          <svg class="error-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-            xmlns="http://www.w3.org/2000/svg">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-          </svg>
-          <div>
-            <strong class="toast-title">Generation Failed</strong>
-            <span class="toast-message">{{ errorMessage }}</span>
-          </div>
-        </div>
-      </div>
-      }
-
-      <button class="btn btn-primary" (click)="generateNotes()" [disabled]="isLoading || !rawGitDiff.trim()">
-        {{ isLoading ? 'AI is analyzing...' : 'Generate Release Package' }}
-      </button>
+<main class="wrap workspace-page">
+  <section class="intro">
+    <div class="skyline-wrap">
+      <app-skyline-canvas></app-skyline-canvas>
     </div>
+    <div class="intro-copy">
+      <h1>My Workspace</h1>
+      <p>Turn code changes into release notes and team updates.</p>
+    </div>
+  </section>
 
-    <div class="panel output-panel">
-      <h3>2. Generated Release Package</h3>
+  <div class="pair">
+    <!-- Input Panel -->
+    <section #editor class="panel input-panel">
+      <div class="head">
+        <h2>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="m7 15 3-3-3-3" />
+            <path d="M12 15h5" />
+          </svg>
+          Code changes
+        </h2>
 
-      @if (isLoading) {
-      <div class="spinner-container">
-        <div class="loading-spinner"></div>
-        <p>Gemini Pro is crunching your diff files...</p>
-      </div>
-      } @else if (generatedNotes) {
-      <div class="content-results">
-        <div class="meta-row">
-          <span class="version-tag" [ngClass]="generatedNotes.semanticVersion.toLowerCase()">
-            {{ generatedNotes.semanticVersion }} Impact
-          </span>
-          <input type="text" [(ngModel)]="releaseTitle" placeholder="Name this release version" class="title-input" />
-        </div>
-
-        <div class="output-box">
-          <h4>📝 Markdown Release Notes</h4>
-          <pre>{{ generatedNotes.markdownNotes }}</pre>
-        </div>
-
-        <div class="output-box">
-          <h4>🚀 Ready Social Copy</h4>
-          <p class="social-text">{{ generatedNotes.socialPost }}</p>
-        </div>
-
-        <div class="action-footer">
-          @if (errorMessage) {
-          <div class="toast-notification">
-            <div class="toast-content">
-              <svg class="error-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                xmlns="http://www.w3.org/2000/svg">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-              </svg>
-              <div>
-                <strong class="toast-title">Commit Failed</strong>
-                <span class="toast-message">{{ errorMessage }}</span>
-              </div>
-            </div>
-          </div>
-          }
-          <button class="btn btn-success" (click)="saveRelease()"
-            [disabled]="isSaving || saveSuccess || !authService.isAuthenticated()">
-            {{ !authService.isAuthenticated() ? '🔒 Log in to Save' : isSaving ? 'Vaulting...' : saveSuccess ? '✓ Saved to PostgreSQL Vault' : 'Commit to Database Vault' }}
+        <div class="project-picker">
+          <select
+            aria-label="Target project"
+            [disabled]="loadingProjects() || busy()"
+            [ngModel]="selectedProjectId() ?? ''"
+            (ngModelChange)="onProjectChange($event)"
+          >
+            <option value="">General (unassigned)</option>
+            @for (project of projects(); track project.id) {
+              <option [value]="project.id">{{ project.name }}</option>
+            }
+          </select>
+          <button
+            type="button"
+            class="mini-btn"
+            [disabled]="busy() || loadingProjects()"
+            (click)="openProjectModal()"
+            title="New project"
+          >
+            + Project
           </button>
         </div>
       </div>
-      } @else {
-      <div class="empty-state">
-        <p>Awaiting raw input pipeline data...</p>
-      </div>
-      }
 
-    </div>
+      <app-diff-editor
+        [(audience)]="audience"
+        [rawGitDiff]="rawGitDiff()"
+        [busy]="busy()"
+        (sample)="loadSample()"
+        (imported)="clearEditor(); changeDiff($event)"
+        (changed)="changeDiff($event)"
+        (cleared)="clearEditor()"
+      />
+      <small class="privacy"
+        >Remove secrets before generating. The API receives your diff for AI processing. Committing
+        saves the original diff too.</small
+      >
+      <button
+        type="button"
+        id="generate"
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+        class="primary"
+        [disabled]="busy() || !hasInput()"
+        (click)="generateNotes()"
+      >
+        {{
+          isGenerating()
+            ? 'Generating…'
+            : generatedNotes()
+              ? 'Regenerate package'
+              : 'Generate release package'
+        }}
+      </button>
+    </section>
+
+    <!-- Output Panel -->
+    <section #result class="panel output-panel" aria-label="Release package">
+      <div class="head">
+        <h2>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path d="M5 3h9l5 5v13H5zM14 3v5h5M8 12h8M8 16h6" />
+          </svg>
+          Release package
+        </h2>
+        @if (!isGenerating() && generatedNotes(); as notes) {
+          <span class="badge" [class]="notes.semanticVersion">{{ notes.semanticVersion }}</span>
+        }
+      </div>
+
+      @if (errorMessage()) {
+        <div class="alert" role="alert">{{ errorMessage() }}</div>
+      }
+      @if (generatedNotes() && !isGenerating()) {
+        <div class="tabs" role="group" aria-label="Output format">
+          <button
+            type="button"
+            [class.active]="activeTab() === 'markdown'"
+            [attr.aria-pressed]="activeTab() === 'markdown'"
+            (click)="setTab('markdown')"
+          >
+            Markdown
+          </button>
+          <button
+            type="button"
+            [class.active]="activeTab() === 'executive'"
+            [attr.aria-pressed]="activeTab() === 'executive'"
+            (click)="setTab('executive')"
+          >
+            Executive
+          </button>
+          <button
+            type="button"
+            [class.active]="activeTab() === 'social'"
+            [attr.aria-pressed]="activeTab() === 'social'"
+            (click)="setTab('social')"
+          >
+            Social
+          </button>
+        </div>
+      }
+      <div class="doc">
+        <app-release-preview
+          [generating]="isGenerating()"
+          [ready]="!!generatedNotes()"
+          [hasInput]="hasInput()"
+          [content]="activeTabContent()"
+          [format]="activeTab()"
+          (sample)="loadSample(); editor.scrollIntoView({ block: 'nearest' })"
+          (copy)="copyActiveTab()"
+          (download)="downloadMarkdown()"
+        />
+        @if (generatedNotes() && !isGenerating()) {
+          @if (generatedNotes()?.generationMetadata; as meta) {
+            <small class="model">{{ meta.modelUsed }} · {{ meta.durationMs }} ms</small>
+          }
+          <div class="save-form">
+            <label>
+              <span>Release title</span>
+              <input
+                type="text"
+                [disabled]="isSaving()"
+                placeholder="e.g. Multi-provider OAuth & session rotation"
+                [ngModel]="releaseTitle()"
+                (ngModelChange)="releaseTitle.set($event)"
+              />
+            </label>
+            <label>
+              <span>Tags (optional)</span>
+              <input
+                type="text"
+                [disabled]="isSaving()"
+                placeholder="auth, security, api"
+                aria-describedby="tag-help"
+                [ngModel]="tagsInput()"
+                (ngModelChange)="tagsInput.set($event)"
+              />
+            </label>
+            <small id="tag-help"
+              >Separate tags with commas. Search for #auth in My Vault to find releases tagged
+              auth.</small
+            >
+          </div>
+        }
+      </div>
+      @if (generatedNotes() && !isGenerating()) {
+        <div class="foot">
+          <small>Project: {{ selectedProject()?.name ?? 'General' }}</small>
+          <button
+            type="button"
+            class="primary"
+            [disabled]="
+              !generatedNotes() || !releaseTitle().trim() || isSaving() || loadingProjects()
+            "
+            (click)="saveRelease()"
+          >
+            {{ isSaving() ? 'Committing…' : 'Commit to vault' }}
+          </button>
+        </div>
+      }
+    </section>
   </div>
-</div>
+
+  <app-recent-releases
+    [projects]="projects()"
+    [busy]="busy()"
+    [recentReleases]="recentReleases()"
+    [loadingRecent]="loadingRecent() || loadingProjects()"
+    (selected)="loadRecentIntoWorkspace($event)"
+  />
+</main>
+
+@if (showProjectModal()) {
+  <app-project-modal
+    (close)="closeProjectModal()"
+    (created)="onProjectCreated($event)"
+  ></app-project-modal>
+}

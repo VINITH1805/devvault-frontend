@@ -1,0 +1,57 @@
+<div class="controls">
+  <button type="button" (click)="sample.emit()" [disabled]="busy()">Load sample</button>
+  <app-github-import [busy]="busy()" (imported)="imported.emit($event)" />
+  <button type="button" class="end" (click)="cleared.emit()" [disabled]="busy() || !rawGitDiff()">
+    Clear
+  </button>
+</div>
+
+<div class="editor">
+  <div class="file">
+    <span>changes.diff</span>
+    @if (diffStats(); as stats) {
+      <span class="end"
+        >{{ stats.lines }} {{ stats.lines === 1 ? 'line' : 'lines' }}
+        @if (stats.add || stats.del) {
+          <span class="plus">+{{ stats.add }}</span> <span class="minus">−{{ stats.del }}</span>
+        }
+      </span>
+    }
+  </div>
+
+  <div class="codebox">
+    <pre
+      #paintPre
+      class="paint"
+      aria-hidden="true"
+    >@for (line of paintedLines(); track line.num) {<span class="line" [class]="line.cls"><em>{{ line.num }}</em>{{ line.content }}</span>}</pre>
+    <textarea
+      #sourceArea
+      aria-label="Code changes"
+      spellcheck="false"
+      wrap="off"
+      placeholder="Paste your changes…"
+      [disabled]="busy()"
+      [ngModel]="rawGitDiff()"
+      (ngModelChange)="changed.emit($event)"
+      (scroll)="syncScroll()"
+    ></textarea>
+  </div>
+</div>
+
+<div class="audience">
+  <span>Audience</span>
+  <div class="segment" role="group" aria-label="Target audience">
+    @for (item of audiences; track item) {
+      <button
+        type="button"
+        [class.active]="audience() === item"
+        [disabled]="busy()"
+        [attr.aria-pressed]="audience() === item"
+        (click)="audience.set(item)"
+      >
+        {{ item }}
+      </button>
+    }
+  </div>
+</div>

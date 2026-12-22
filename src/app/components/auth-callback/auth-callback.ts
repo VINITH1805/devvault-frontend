@@ -1,4 +1,5 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Auth } from '../../services/auth';
 
@@ -8,6 +9,7 @@ import { Auth } from '../../services/auth';
   styleUrl: './auth-callback.scss',
 })
 export class AuthCallback implements OnInit {
+  private destroyRef = inject(DestroyRef);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private auth = inject(Auth);
@@ -32,17 +34,20 @@ export class AuthCallback implements OnInit {
       return;
     }
 
-    this.auth.exchangeCode(code).subscribe({
-      next: () => {
-        this.statusText.set('Session ready. Opening workspace…');
-        this.router.navigate(['/dashboard'], { replaceUrl: true });
-      },
-      error: () => {
-        this.router.navigate(['/login'], {
-          queryParams: { error: 'exchange_failed' },
-          replaceUrl: true,
-        });
-      },
-    });
+    this.auth
+      .exchangeCode(code)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.statusText.set('Session ready. Opening workspace…');
+          this.router.navigate(['/workspace'], { replaceUrl: true });
+        },
+        error: () => {
+          this.router.navigate(['/login'], {
+            queryParams: { error: 'exchange_failed' },
+            replaceUrl: true,
+          });
+        },
+      });
   }
 }

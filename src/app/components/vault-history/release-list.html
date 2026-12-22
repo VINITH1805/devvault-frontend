@@ -1,0 +1,38 @@
+@for (r of records(); track r.id) {
+  <article [class.selected]="current() === r.id">
+    <button
+      class="entry"
+      [attr.aria-current]="current() === r.id ? 'true' : null"
+      (click)="select.emit(r)"
+    >
+      <span class="row"
+        ><span class="badge" [class]="r.semanticVersion">{{ r.semanticVersion }}</span>
+        <time [attr.datetime]="r.createdAt">{{ r.createdAt | date: 'MMM d, y' }}</time></span
+      >
+      <strong>{{ r.title }}</strong>
+      <span class="project"
+        ><svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          fill="none"
+          stroke-width="1.7"
+        >
+          <path d="M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Z" /></svg
+        >{{ r.projectId ? (names().get(r.projectId) ?? 'Project') : 'General' }}</span
+      >
+    </button>
+    @if (r.tags?.length) {
+      <div class="tags">
+        @for (tag of r.tags?.slice(0, 3); track $index) {
+          <button [attr.aria-label]="'Filter by #' + tag" (click)="filterTag.emit(tag)">
+            #{{ tag }}
+          </button>
+        }
+        @if ((r.tags?.length ?? 0) > 3) {
+          <span>+{{ r.tags!.length - 3 }}</span>
+        }
+      </div>
+    }
+  </article>
+}

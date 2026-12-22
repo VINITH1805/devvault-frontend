@@ -1,69 +1,219 @@
-<div class="history-container">
-  <header class="history-header">
-    <div class="header-left">
-      <h2>🏛️ The PostgreSQL Vault</h2>
-      <p>Immutable history log of AI-synthesized release assets.</p>
+<main>
+  <header>
+    <div>
+      <h1>My Vault</h1>
+      <p>Revisit releases and turn your work into career highlights.</p>
+    </div>
+    <div class="row">
+      <button [disabled]="exporting() || !records().length" (click)="exportChangelog()">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+        </svg>
+        {{ exporting() ? 'Exporting…' : 'Export changelog' }}
+      </button>
+      <button
+        class="primary"
+        [disabled]="scope() === 'general'"
+        (click)="showImpactModal.set(true)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 7-7 4 4 7-9m-7 0h7v7" /></svg
+        >Career impact
+      </button>
     </div>
   </header>
-
-  <div class="history-grid">
-    
-    <div class="timeline-sidebar">
-      <h3>Saved Archives</h3>
-      
-      @if (isLoading) {
-        <div class="mini-loader">Loading records...</div>
-      } @else if (!records || records.length === 0) {
-        <div class="empty-timeline">No vaulted packages found.</div>
-      } @else {
-        @for (record of records; track record.id) {
-          <div 
-            class="timeline-card" 
-            [class.active]="selectedRecord?.id === record.id"
-            (click)="selectRecord(record)">
-            <span class="mini-tag" [ngClass]="record.semanticVersion ? record.semanticVersion.toLowerCase() : ''">
-                {{ record.semanticVersion || 'Unknown' }}
-            </span>
-            <h4 class="card-title">{{ record.title }}</h4>
-            <small class="card-date">{{ record.createdAt ? (record.createdAt | date:'shortDate') : 'Unknown Date' }}</small>
-          </div>
+  <div [attr.inert]="editing() || deletingId() ? '' : null">
+    <div class="filters">
+      <label>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" />
+        </svg>
+        <input
+          aria-label="Search releases or tags"
+          type="search"
+          placeholder="Search notes, titles or #tags"
+          [(ngModel)]="searchQuery"
+        />
+      </label>
+      <select
+        aria-label="Filter vault by project"
+        [ngModel]="scope()"
+        (ngModelChange)="onScopeChange($event)"
+      >
+        <option value="all">All projects</option>
+        <option value="general">General (unassigned)</option>
+        @for (p of projects(); track p.id) {
+          <option [value]="p.id">{{ p.name }}</option>
         }
-      }
+      </select>
+      <select aria-label="Release type" [(ngModel)]="version">
+        <option value="">All types</option>
+        <option>Major</option>
+        <option>Minor</option>
+        <option>Patch</option>
+      </select>
+      <select aria-label="Sort releases" [(ngModel)]="order">
+        <option value="new">Newest first</option>
+        <option value="old">Oldest first</option>
+        <option value="title">Title A–Z</option>
+      </select>
     </div>
-
-    <div class="detail-viewer">
-      
-      @if (!selectedRecord) {
-        <div class="empty-detail">
-          <p>Select an archive entry from the timeline to pull down live record information.</p>
-        </div>
-      } @else {
-        <div class="detail-content">
-          <div class="detail-meta">
-            <span class="version-badge" [ngClass]="selectedRecord.semanticVersion ? selectedRecord.semanticVersion.toLowerCase() : ''">
-              {{ selectedRecord.semanticVersion }} Package
-            </span>
-            <h3>{{ selectedRecord.title }}</h3>
-            <p class="timestamp">Archived on: {{ selectedRecord.createdAt ? (selectedRecord.createdAt | date:'medium') : 'Unknown Date' }}</p>
-          </div>
-
-          <div class="display-section">
-            <h5>Generated Release Output</h5>
-            <pre class="code-display">{{ selectedRecord.markdownNotes }}</pre>
-          </div>
-
-          <div class="display-section">
-            <h5>Social Copywrite Record</h5>
-            <p class="social-display">{{ selectedRecord.socialPost }}</p>
-          </div>
-
-          <div class="display-section">
-            <h5>Raw System Input Data (Original Diff Summary)</h5>
-            <pre class="raw-display">{{ selectedRecord.rawInput }}</pre>
-          </div>
-        </div>
+    <div class="row count">
+      <span role="status">{{
+        loading()
+          ? 'Loading…'
+          : filteredRecords().length + (filteredRecords().length === 1 ? ' release' : ' releases')
+      }}</span>
+      @if (searchQuery() || version() || scope() !== 'all' || order() !== 'new') {
+        <button class="link" (click)="resetFilters()">Reset filters</button>
       }
-
+      @if (searchQuery() || version()) {
+        <small>Export includes all releases in the selected project scope.</small>
+      }
+      @if (scope() === 'general') {
+        <small>Choose a project or All projects for career impact.</small>
+      }
     </div>
   </div>
-</div>
+  @if (loading()) {
+    <section class="empty">Loading saved releases…</section>
+  } @else if (failed()) {
+    <section class="empty" role="alert">
+      <h2>Couldn’t load your releases</h2>
+      <button (click)="loadHistory()">Try again</button>
+    </section>
+  } @else if (selectedRecord(); as rec) {
+    <div class="columns">
+      <div #listAnchor tabindex="-1">
+        <app-release-list
+          [attr.inert]="editing() || deletingId() ? '' : null"
+          [records]="filteredRecords()"
+          [projects]="projects()"
+          [current]="rec.id"
+          (select)="selectRecord($event)"
+          (filterTag)="searchQuery.set('#' + $event)"
+        />
+      </div>
+      <section id="release-detail" tabindex="-1" aria-label="Release details">
+        <button
+          class="link back"
+          (click)="listAnchor.focus(); listAnchor.scrollIntoView()"
+          [disabled]="editing()"
+        >
+          ↑ Releases
+        </button>
+        <div class="row meta">
+          <span>{{ projectLabel(rec.projectId) }}</span> ·
+          {{ rec.createdAt | date: 'mediumDate' }} · {{ rec.semanticVersion }}
+          @if (!editing()) {
+            <button class="link" [disabled]="!!deletingId()" (click)="startEdit()">Edit</button>
+          }
+        </div>
+        @if (editing()) {
+          <form (ngSubmit)="saveMetadata()">
+            <label
+              >Release title<input
+                maxlength="200"
+                name="title"
+                [(ngModel)]="editTitle"
+                [disabled]="savingEdit()"
+            /></label>
+            <label
+              >Tags separated by commas<input
+                name="tags"
+                [(ngModel)]="editTags"
+                [disabled]="savingEdit()"
+            /></label>
+            <div class="row">
+              <button
+                type="submit"
+                class="primary"
+                [disabled]="savingEdit() || !editTitle().trim()"
+              >
+                {{ savingEdit() ? 'Saving…' : 'Save changes' }}
+              </button>
+              <button type="button" (click)="editing.set(false)" [disabled]="savingEdit()">
+                Cancel
+              </button>
+            </div>
+          </form>
+        } @else {
+          <h2>{{ rec.title }}</h2>
+          <div class="row tags">
+            @for (tag of rec.tags; track $index) {
+              <button class="link" [disabled]="!!deletingId()" (click)="searchQuery.set('#' + tag)">
+                #{{ tag }}
+              </button>
+            }
+          </div>
+        }
+        <div class="row tabs" role="group" aria-label="Release content">
+          <button [attr.aria-pressed]="tab() === 'markdown'" (click)="tab.set('markdown')">
+            Release notes
+          </button>
+          @if (rec.executiveSummary) {
+            <button [attr.aria-pressed]="tab() === 'executive'" (click)="tab.set('executive')">
+              Executive
+            </button>
+          }
+          @if (rec.socialPost) {
+            <button [attr.aria-pressed]="tab() === 'social'" (click)="tab.set('social')">
+              Social
+            </button>
+          }
+          <button [attr.aria-pressed]="tab() === 'diff'" (click)="tab.set('diff')">
+            Original input
+          </button>
+        </div>
+        @if (tab() === 'diff') {
+          <button class="link" (click)="copyContent(rec.rawInput)">Copy input</button>
+          <pre tabindex="0">{{ rec.rawInput || 'No input saved.' }}</pre>
+        } @else {
+          @for (id of [rec.id]; track id) {
+            <app-release-preview
+              [ready]="true"
+              [hasInput]="true"
+              [generating]="false"
+              [content]="content()"
+              [format]="tab()"
+              (copy)="copyContent(content())"
+              (download)="downloadMarkdown(rec)"
+            />
+          }
+        }
+        @if (!editing()) {
+          <button class="link danger" [disabled]="!!deletingId()" (click)="pendingDelete.set(rec)">
+            {{ deletingId() ? 'Deleting…' : 'Delete release' }}
+          </button>
+        }
+      </section>
+    </div>
+  } @else if (searchQuery() || version() || scope() !== 'all') {
+    <section class="empty">
+      <h2>No matching releases</h2>
+      <p>Try another keyword or project.</p>
+      <button (click)="resetFilters()">Reset filters</button>
+    </section>
+  } @else {
+    <section class="empty">
+      <h2>Your vault is empty</h2>
+      <p>Save your first release in My Workspace to see it here.</p>
+      <a class="primary" routerLink="/workspace">Open workspace →</a>
+    </section>
+  }
+</main>
+@if (showImpactModal()) {
+  <app-career-impact-modal
+    [projects]="projects()"
+    [initialProjectId]="modalProjectId()"
+    (close)="showImpactModal.set(false)"
+  />
+}
+
+@if (pendingDelete(); as record) {
+  <app-delete-release-dialog
+    [title]="record.title"
+    (cancelled)="pendingDelete.set(null)"
+    (confirmed)="confirmDelete()"
+  />
+}

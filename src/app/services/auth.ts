@@ -1,7 +1,21 @@
-import { HttpClient } from '@angular/common/http';
+import { ProjectService } from './project';
+import { Toast } from './toast';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, finalize, firstValueFrom, map, Observable, of, shareReplay, tap } from 'rxjs';
+import {
+  catchError,
+  finalize,
+  firstValueFrom,
+  map,
+  Observable,
+  of,
+  shareReplay,
+  tap,
+  Subject,
+  takeUntil,
+  defaultIfEmpty,
+} from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   ActiveSession,
@@ -15,6 +29,8 @@ import {
   providedIn: 'root',
 })
 export class Auth {
+  private projects = inject(ProjectService);
+  private toast = inject(Toast);
   private http = inject(HttpClient);
   private router = inject(Router);
   private apiUrl = environment.apiUrl;
@@ -24,6 +40,7 @@ export class Auth {
   private readonly _initialized = signal(false);
 
   // Deduplicates concurrent refresh calls so rotating refresh tokens don't trigger reuse detection
+  private readonly sessionEnded = new Subject<void>();
   private refreshInFlight$: Observable<string | null> | null = null;
 
   readonly user = this._user.asReadonly();
@@ -60,7 +77,7 @@ export class Auth {
       .post<AuthTokenResponse>(
         `${this.apiUrl}/api/auth/exchange`,
         { code },
-        { withCredentials: true }
+        { withCredentials: true },
       )
       .pipe(tap((res) => this.applySession(res)));
   }
@@ -71,8 +88,13 @@ export class Auth {
     }
 
     this.refreshInFlight$ = this.http
-      .post<AuthTokenResponse>(`${this.apiUrl}/api/auth/refresh`, {}, { withCredentials: true })
+      .post<AuthTokenResponse>(
+        `${this.apiUrl}/api/auth/refresh`,
+        {},
+        { withCredentials: true, timeout: 20000 },
+      )
       .pipe(
+        takeUntil(this.sessionEnded),
         tap((res) => this.applySession(res)),
         map((res) => res.accessToken),
         catchError(() => {
@@ -82,10 +104,36 @@ export class Auth {
         finalize(() => {
           this.refreshInFlight$ = null;
         }),
-        shareReplay(1)
+        defaultIfEmpty(null),
+        shareReplay(1),
       );
 
     return this.refreshInFlight$;
+  }
+
+  private checking = false;
+  checkRemoteSession(): void {
+    const token = this.getToken();
+    if (!token || this.checking || this.refreshInFlight$ || document.hidden) return;
+    this.checking = true;
+    this.http
+      .get<void>(this.apiUrl + '/api/auth/session-status', {
+        withCredentials: true,
+        timeout: 10000,
+      })
+      .pipe(
+        takeUntil(this.sessionEnded),
+        finalize(() => (this.checking = false)),
+      )
+      .subscribe({
+        error: (error: HttpErrorResponse) => {
+          // Ignore offline errors and responses for a session that already rotated.
+          if (error.status !== 401 || token !== this.getToken() || this.refreshInFlight$) return;
+          this.clearSession();
+          this.toast.show('Your session ended. Please sign in again.');
+          void this.router.navigate(['/login'], { replaceUrl: true });
+        },
+      });
   }
 
   getActiveSessions(): Observable<ActiveSession[]> {
@@ -96,13 +144,16 @@ export class Auth {
 
   logout(): void {
     this.http
-      .post(`${this.apiUrl}/api/auth/logout`, {}, { withCredentials: true })
+      .post(`${this.apiUrl}/api/auth/logout`, {}, { withCredentials: true, timeout: 20000 })
       .pipe(
-        catchError(() => of(null)),
+        catchError(() => {
+          this.toast.show('Signed out locally. Server logout could not be confirmed.');
+          return of(null);
+        }),
         finalize(() => {
           this.clearSession();
           this.router.navigate(['/login'], { replaceUrl: true });
-        })
+        }),
       )
       .subscribe();
   }
@@ -114,17 +165,22 @@ export class Auth {
         finalize(() => {
           this.clearSession();
           this.router.navigate(['/login'], { replaceUrl: true });
-        })
+        }),
       );
   }
 
   clearSession(): void {
+    this.sessionEnded.next();
+    this.projects.reset();
     this._accessToken.set(null);
     this._user.set(null);
-    localStorage.removeItem('devvault_jwt'); // Clean up any legacy v1 token
+    try {
+      localStorage.removeItem('devvault_jwt');
+    } catch {
+      /* Storage may be blocked. */
+    }
   }
 
-  // Compatibility helpers used by interceptor & existing v1 components
   getToken(): string | null {
     return this._accessToken();
   }

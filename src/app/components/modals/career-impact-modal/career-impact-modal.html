@@ -1,1 +1,187 @@
-<p>career-impact-modal works!</p>
+<dialog
+  #modal
+  class="backdrop"
+  aria-labelledby="modal-title"
+  (cancel)="close.emit()"
+  (click)="close.emit()"
+>
+  <div class="dialog" (click)="$event.stopPropagation()">
+    <div class="dialog-head">
+      <div>
+        <h3 id="modal-title">Career impact</h3>
+        <p>Turn saved releases into a self-review, résumé bullets and interview stories.</p>
+      </div>
+      <button type="button" class="close-btn" (click)="close.emit()" aria-label="Close">✕</button>
+    </div>
+
+    @if (configuring()) {
+      <form class="filters" (ngSubmit)="generate()">
+        <label>
+          <span>Project scope</span>
+          <select
+            [disabled]="loading()"
+            [ngModel]="projectId() ?? ''"
+            (ngModelChange)="projectId.set($event || null)"
+            name="projectId"
+          >
+            <option value="">All projects</option>
+            @for (p of projects(); track p.id) {
+              <option [value]="p.id">{{ p.name }}</option>
+            }
+          </select>
+        </label>
+
+        <label>
+          <span>Past months (1–24)</span>
+          <input
+            [disabled]="loading()"
+            type="number"
+            min="1"
+            max="24"
+            [ngModel]="months()"
+            (ngModelChange)="months.set(+$event)"
+            name="months"
+          />
+        </label>
+
+        <label>
+          <span>Target role (optional)</span>
+          <input
+            [disabled]="loading()"
+            type="text"
+            [(ngModel)]="role"
+            name="role"
+            placeholder="Senior Full Stack Engineer"
+          />
+        </label>
+
+        <label>
+          <span>Focus (optional)</span>
+          <input
+            [disabled]="loading()"
+            type="text"
+            [(ngModel)]="focus"
+            name="focus"
+            placeholder="Architecture, reliability, AI"
+          />
+        </label>
+
+        <div class="form-actions">
+          @if (result()) {
+            <button
+              type="button"
+              class="plain"
+              [disabled]="loading()"
+              (click)="configuring.set(false)"
+            >
+              Back to draft
+            </button>
+          }
+          <button type="submit" class="primary" [disabled]="loading()">
+            {{ loading() ? 'Preparing draft…' : 'Generate impact draft' }}
+          </button>
+        </div>
+      </form>
+
+      @if (error()) {
+        <div class="alert" role="alert">{{ error() }}</div>
+      }
+
+      @if (loading()) {
+        <div role="status" class="source-meta">Reviewing releases for this period…</div>
+      }
+    } @else if (result(); as res) {
+      <div class="results">
+        <div class="block-head">
+          <div class="source-meta">
+            {{ res.source.releaseCount }}
+            {{ res.source.releaseCount === 1 ? 'release' : 'releases' }}
+            @if (res.source.from && res.source.to) {
+              · {{ res.source.from | date: 'mediumDate' }} –
+              {{ res.source.to | date: 'mediumDate' }}
+            }
+          </div>
+          <button class="plain" (click)="error.set(null); configuring.set(true)">
+            Change settings
+          </button>
+        </div>
+        <div class="segments" role="group" aria-label="Career draft sections">
+          @for (item of ['Summary', 'Résumé bullets', 'STAR stories']; track item) {
+            <button (click)="section.set(item)" [attr.aria-pressed]="section() === item">
+              {{ item }}
+            </button>
+          }
+        </div>
+        @switch (section()) {
+          @case ('Summary') {
+            <section class="block">
+              <div class="block-head">
+                <h4>Self-review</h4>
+                <button class="plain" (click)="copyText(res.draft.appraisalSummary)">Copy</button>
+              </div>
+              <p>{{ res.draft.appraisalSummary }}</p>
+            </section>
+          }
+          @case ('Résumé bullets') {
+            <section class="block">
+              <div class="block-head">
+                <h4>Résumé bullets</h4>
+                @if (res.draft.resumeBullets.length) {
+                  <button class="plain" (click)="copyText(res.draft.resumeBullets.join('\n'))">
+                    Copy all
+                  </button>
+                }
+              </div>
+              <ul>
+                @for (b of res.draft.resumeBullets; track $index) {
+                  <li>{{ b }} <button class="plain" (click)="copyText(b)">Copy</button></li>
+                } @empty {
+                  <li>No bullets returned for this period.</li>
+                }
+              </ul>
+            </section>
+          }
+          @default {
+            @for (story of res.draft.starStories; track $index) {
+              <section class="block">
+                <div class="block-head">
+                  <h4>Interview story {{ $index + 1 }}</h4>
+                  <button
+                    class="plain"
+                    (click)="
+                      copyText(
+                        [story.situation, story.task, story.action, story.result].join('\n\n')
+                      )
+                    "
+                  >
+                    Copy story
+                  </button>
+                </div>
+                @for (
+                  part of [
+                    ['Situation', story.situation],
+                    ['Task', story.task],
+                    ['Action', story.action],
+                    ['Result', story.result],
+                  ];
+                  track part[0]
+                ) {
+                  <p class="part">
+                    <strong>{{ part[0] }}</strong
+                    >{{ part[1] }}
+                  </p>
+                }
+              </section>
+            } @empty {
+              <p>No stories returned for this period.</p>
+            }
+          }
+        }
+        <div class="block-head">
+          <small>Check the draft against your work before sharing.</small
+          ><button class="primary" (click)="download(res)">Download all .md</button>
+        </div>
+      </div>
+    }
+  </div>
+</dialog>
