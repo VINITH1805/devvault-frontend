@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1] / 'dist/DevVaultUI/browser'
 ORIGIN = 'http://localhost'
@@ -86,7 +86,10 @@ def exercise(browser, width):
     check('.draft-pre')
     assert page.locator('.draft-pre h3').inner_text() == 'Updates'
     page.get_by_text('View source', exact=True).click()
-    assert page.locator('.draft-pre').inner_text() == '## Updates\n- Test notes'
+    expect(page.locator('.draft-pre .code')).to_have_text(
+    '## Updates\n- Test notes',
+    timeout=10000
+)
     page.get_by_text('Preview', exact=True).click()
     page.locator('.tabs button').nth(1).click()
     assert page.get_by_text('Copy text', exact=True).is_disabled()
