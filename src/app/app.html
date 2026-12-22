@@ -1,20 +1,18 @@
-@if (showChrome()) {
-  <div class="app-wrapper">
-    <app-navbar></app-navbar>
-
-    <div class="main-content">
-      <router-outlet></router-outlet>
-    </div>
-
+<div [class.app-wrapper]="showChrome()">
+  @if (showChrome()) {
+    <app-navbar />
+  }
+  <div [class.main-content]="showChrome()">
+    <router-outlet />
+  </div>
+  @if (showChrome()) {
     <footer class="app-footer">
       <div class="footer-content">
         <p>Synthesized by AI. <strong>Always verify</strong> before you ship.</p>
       </div>
     </footer>
-  </div>
-} @else {
-  <router-outlet></router-outlet>
-}
+  }
+</div>
 
 @if (toastMessage()) {
   <div id="toast" role="status" aria-live="polite">{{ toastMessage() }}</div>

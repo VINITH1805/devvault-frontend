@@ -12,7 +12,7 @@ import { Toast } from './services/toast';
 })
 export class App {
   private router = inject(Router);
-  showChrome = signal(true);
+  showChrome = signal(false);
   private toastService = inject(Toast);
   toastMessage = this.toastService.message;
 
@@ -22,7 +22,6 @@ export class App {
       this.showChrome.set(!clean.startsWith('/login') && !clean.startsWith('/auth/callback'));
     };
 
-    updateChrome(this.router.url);
     this.router.events
       .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
       .subscribe((event) => updateChrome(event.urlAfterRedirects));
