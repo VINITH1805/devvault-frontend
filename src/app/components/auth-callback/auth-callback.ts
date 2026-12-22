@@ -14,7 +14,7 @@ export class AuthCallback implements OnInit {
   private router = inject(Router);
   private auth = inject(Auth);
 
-  statusText = signal('Completing secure sign-in…');
+  statusText = signal('Preparing your workspace…');
 
   ngOnInit(): void {
     const params = this.route.snapshot.queryParamMap;

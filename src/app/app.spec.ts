@@ -15,10 +15,11 @@ describe('App', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('should render title', () => {
+  it('hides navigation until the initial route resolves', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('DevVault');
+    expect(compiled.querySelector('app-navbar, footer')).toBeNull();
+    expect(compiled.querySelector('router-outlet')).toBeTruthy();
   });
 });

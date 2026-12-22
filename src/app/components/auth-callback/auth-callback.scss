@@ -3,7 +3,7 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: var(--bg);
+  background: radial-gradient(ellipse at bottom, #352032, var(--bg) 65%);
 }
 
 .callback-card {
@@ -14,7 +14,7 @@
   border: 1px solid var(--border);
   border-radius: 14px;
 
-  h2 {
+  h1 {
     margin: 16px 0 6px;
     font-size: 20px;
     font-weight: 650;
@@ -24,7 +24,7 @@
   p {
     margin: 0;
     color: var(--dim);
-    font: 13px var(--mono);
+    font-size: 14px;
   }
 }
 
@@ -39,5 +39,26 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-weight: 700;
+  font-size: 22px;
+  margin-bottom: 28px;
+  svg {
+    display: block;
+    width: 28px;
+    color: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
