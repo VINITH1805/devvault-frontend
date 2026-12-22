@@ -51,21 +51,19 @@
       Copy {{ format() === 'markdown' ? 'Markdown' : 'text' }}
     </button>
   </div>
-  @for (key of [format() + source()]; track key) {
-    <div class="draft-pre" role="region" tabindex="0" [attr.aria-label]="format() + ' draft'">
-      @if (!words()) {
-        No content returned for this format.
-      } @else if (format() !== 'markdown' || source()) {
-        <div [class.code]="format() === 'markdown'">{{ content() }}</div>
-      } @else {
-        @for (line of lines(); track $index) {
-          @if (line.kind === 'heading') {
-            <h3>{{ line.text }}</h3>
-          } @else if (line.kind !== 'marker') {
-            <div [class]="line.kind">{{ line.text }}</div>
-          }
+  <div #draft class="draft-pre" role="region" tabindex="0" [attr.aria-label]="format() + ' draft'">
+    @if (!words()) {
+      No content returned for this format.
+    } @else if (format() !== 'markdown' || source()) {
+      <div [class.code]="format() === 'markdown'">{{ content() }}</div>
+    } @else {
+      @for (line of lines(); track $index) {
+        @if (line.kind === 'heading') {
+          <h3>{{ line.text }}</h3>
+        } @else if (line.kind !== 'marker') {
+          <div [class]="line.kind">{{ line.text }}</div>
         }
       }
-    </div>
-  }
+    }
+  </div>
 }
