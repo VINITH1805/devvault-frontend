@@ -1,0 +1,25 @@
+# Automatically detect text files
+* text=auto
+
+# Enforce LF for source files
+*.ts text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.scss text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+
+# Windows scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
+*.woff2 binary
