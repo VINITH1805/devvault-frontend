@@ -84,7 +84,10 @@ def exercise(browser, width):
     page.get_by_text('Load sample').click()
     page.locator('#generate').click()
     check('.draft-pre')
-    assert page.locator('.draft-pre h3').inner_text() == 'Updates'
+    expect(page.locator('.draft-pre h3')).to_have_text(
+    'Updates',
+    timeout=10000
+)
     page.get_by_text('View source', exact=True).click()
     expect(page.locator('.draft-pre .code')).to_have_text(
     '## Updates\n- Test notes',
@@ -92,9 +95,14 @@ def exercise(browser, width):
 )
     page.get_by_text('Preview', exact=True).click()
     page.locator('.tabs button').nth(1).click()
-    assert page.get_by_text('Copy text', exact=True).is_disabled()
+    expect(
+    page.get_by_text('Copy text', exact=True)
+).to_be_disabled(timeout=10000)
     page.locator('.tabs button').nth(2).click()
-    assert page.locator('.draft-pre').inner_text() == 'Post'
+    expect(page.locator('.draft-pre')).to_have_text(
+    'Post',
+    timeout=10000
+)
     page.locator('.tabs button').first.click()
     with page.expect_download() as download:
         page.get_by_text('Download .md').click()
