@@ -1,4 +1,13 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 
 @Component({
   selector: 'app-release-preview',
@@ -15,6 +24,21 @@ export class ReleasePreview {
   readonly copy = output<void>();
   readonly download = output<void>();
   readonly source = signal(false);
+  private readonly draft = viewChild<ElementRef<HTMLElement>>('draft');
+
+  constructor() {
+    // Start each format or source view at the top without rebuilding the region.
+    effect(() => {
+      this.format();
+      this.source();
+      const region = this.draft()?.nativeElement;
+      if (region) {
+        region.scrollTop = 0;
+        region.scrollLeft = 0;
+      }
+    });
+  }
+
   readonly words = computed(() => this.content().match(/\S+/g)?.length ?? 0);
 
   // A deliberately small, text-only preview. Never interpret model output as HTML.
