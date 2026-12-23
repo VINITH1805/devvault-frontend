@@ -13,7 +13,6 @@ def exercise(browser, width):
     page = browser.new_page(viewport={'width': width, 'height': 600})
     page.clock.install()
     calls = []
-    pending = []
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     responses = [503, 503, 503, 503, 200, 429, 200, 0, 200, 403, 200]
@@ -27,8 +26,15 @@ def exercise(browser, width):
         calls.append(url.path)
         if url.path == '/api/auth/refresh':
             if len(calls) == 1:
-                pending.append(route)
-                return
+                # The splash can render before Angular sends its initial request.
+                # Advance time only while the first refresh is actually in flight.
+                assert route.request.method == 'POST'
+                demo = page.locator('#dv-start a[href="/demo"]')
+                expect(demo).to_be_visible()
+                page.clock.fast_forward(55000)
+                expect(page.locator('.dv-opening')).to_contain_text('minute')
+                expect(demo).to_be_visible()
+                assert calls == ['/api/auth/refresh'], (calls, errors)
             return route.fulfill(status=401, json={}, headers=CORS)
         assert url.path == '/api/auth/providers', url.path
         status = responses.pop(0)
@@ -41,13 +47,6 @@ def exercise(browser, width):
 
     page.route('**/*', serve)
     page.goto(ORIGIN + '/login', wait_until='domcontentloaded')
-    demo = page.locator('#dv-start a[href="/demo"]')
-    expect(demo).to_be_visible()
-    page.clock.fast_forward(55000)
-    expect(page.locator('.dv-opening')).to_contain_text('minute')
-    expect(demo).to_be_visible()
-    assert len(pending) == 1
-    pending.pop().fulfill(status=401, json={}, headers=CORS)
     for attempt, delay in enumerate([5000, 15000, 45000], 1):
         expect(page.locator('app-login [role=status]')).to_contain_text(f'retry {attempt} of 3')
         expect(page.locator('.demo-link')).to_be_visible()
