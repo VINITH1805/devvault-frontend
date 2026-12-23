@@ -1,5 +1,5 @@
 import { DEMO_MODE } from './demo/mode';
-import { Component, inject, signal } from '@angular/core';
+import { Component, DOCUMENT, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { Navbar } from './components/navbar/navbar';
@@ -19,9 +19,13 @@ export class App {
   toastMessage = this.toastService.message;
 
   constructor() {
+    const doc = inject(DOCUMENT);
     const updateChrome = (url: string) => {
       const clean = url.split('?')[0];
-      this.showChrome.set(!clean.startsWith('/login') && !clean.startsWith('/auth/callback'));
+      const callback = clean.startsWith('/auth/callback');
+      this.showChrome.set(!clean.startsWith('/login') && !callback);
+      // Keep the original loading screen through the code exchange and lazy route load.
+      if (!callback) doc.getElementById('dv-start')?.remove();
     };
 
     this.router.events
