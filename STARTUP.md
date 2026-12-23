@@ -1,33 +1,49 @@
-# DevVault sign-in recovery
+# DevVault • Phase 1 startup experiment
 
-## Apply the update
+## Apply and verify locally
 
-This archive contains the changed Angular files and one new browser check. Keep the project root and existing files. Extract into a temporary folder and review changes against your branch, including the hidden .github directory. Copy the files to the same relative paths. If your workflow has changed, append the new startup.py step to your current workflow instead of replacing it. No new npm dependency or server configuration is required.
-
-Run in PowerShell from DevVaultUI with Node 24 and Python installed.
+Built against frontend main 7dd8ab6. From a clean DevVaultUI checkout use a feature branch. If you have other work, save it first. Compare any newer edits before replacing files.
 
 ```powershell
+git status --short
+git switch main
+git pull --ff-only origin main
+git switch -c feat/proxied-api-startup
+Expand-Archive -LiteralPath "$HOME\Downloads\DevVault-Proxied-Startup.zip" -DestinationPath . -Force
+git status --short
 npm ci
 npm run check
 python -m pip install playwright==1.57.0
 python -m playwright install chromium
+python checks/proxied_startup.py
 python checks/startup.py
 ```
 
-## Behaviour
+The archive contains seven files at their repository paths. The CI addition is the final line of .github/workflows/frontend.yml. No new npm packages, provider URLs, secrets, backend, or dashboard settings are needed. The browser tests mock network responses. Running ng serve uses the existing development API and skips the Netlify probe.
 
-- At startup, the existing single session refresh can take up to 65 seconds. A signed-in user can resume without another sign-in. Ordinary token refreshes keep the 20-second limit. The demo and callback keep separate startup paths.
-- After four seconds the splash explains the wait. The demo link is available before the API responds. Opening the demo still requires access to the frontend assets.
-- Signed-out users load the provider list. Each GET has a 15-second timeout. Network errors and HTTP 408, 500, 502, 503 and 504 can trigger up to three retries after 5, 15 and 45 seconds. The whole provider phase is capped at 90 seconds. In the worst case both phases together take about 155 seconds, excluding asset loading. No artificial wait is added to successful responses.
-- A readable 429 stops automatic retries. The manual button follows a readable Retry-After header or waits 30 seconds. A browser can hide a cross-origin challenge as status 0. In that case only the bounded network retries apply. The frontend cannot clear an upstream challenge.
-- The recovery card replaces speculative OAuth buttons. Try again starts a new provider lookup. It does not replay a refresh or OAuth exchange. If a previous session could not be restored during the outage, a full reload after recovery triggers a new startup check.
+## Request sequence
 
-## Production verification
+1. Production builds on *.netlify.app request GET /api/health on the frontend origin. The exact rewrite in public/_redirects must precede the catch-all. It targets the existing Render health endpoint. Custom frontend domains skip this experiment until explicitly supported.
+2. The check sends no credentials, disables browser caching, and requires HTTP 200, text/plain and Healthy. A healthy response demonstrates API liveness only. It does not test Neon, CORS, cookies or OAuth.
+3. Network errors, timeouts and 408/500/502/503/504 can retry after 5, 15 and 40 seconds. Four attempts maximum, 28 seconds per request and a 90-second total budget including delays. The probe stops on a 429, a challenge, a Retry-After error, an unexpected response or offline state. Try again reloads /login. An unavailable proxy can block normal startup even if the API works directly.
+4. Once healthy, Angular restores the session directly on Render. Its existing 65-second boot timeout and 90-second provider lookup are separate budgets. Worst-case combined wait can approach 245 seconds. Typical healthy startup adds one GET. The demo link stays available throughout. Demo routes and /auth/callback bypass the probe. No OAuth exchange or refresh POST is automatically replayed by the probe.
+5. All other routes remain unchanged. Keep the absolute API URL, auth interceptor, origin checks, cookies, and OAuth registration settings. No broad /api/* proxy is used.
 
-1. Use a Netlify production deployment with the registered OAuth origin. After an idle period, open the frontend first, without opening the API directly. Check the splash, demo entry and provider recovery on a phone and desktop.
-2. Check both GitHub and Google sign-in, callback, reload, sign-out and the independent demo. The automated browser tests mock API responses and do not authorize real accounts.
-3. If failures recur, use Chrome Network with Preserve log enabled. Record UTC time, request path and method, status, Content-Type, cf-mitigated, cf-ray and Retry-After when available. Compare with the Render service events and request logs. Omit cookies, tokens, authorization headers, OAuth codes and unredacted HAR files.
+## Deployment test
 
-## Render support draft
+1. Open a pull request. Check the Netlify preview build and inspect the published _redirects file if the health route returns the SPA HTML. Do not add a second catch-all.
+2. Let the Render service idle for at least 15 minutes without API traffic. Confirm spin-down in Render events if available. Keep the direct API, Neon SQL editor and other clients closed. In a fresh tab open DevTools > Network > All, enable Keep log, then navigate to the preview /login. Filter on api/ to see the health request and auth calls. Do not open the health URL first.
+3. Expect the first API request on the preview host at /api/health. A successful response is 200 text/plain Healthy. Compare against Render startup logs at the same UTC time. An HTML page or a 429 is a failure even if the UI loads. A 502/504 may recover within the retry budget. Check that the demo opens immediately while waiting.
+4. After success, the refresh preflight and provider calls target Render directly. A preview origin differs from the production origin. CORS or the server's exact Origin guard may reject the preview. Do not loosen authentication protections. Evaluate only the health route there. Use an approved staging origin or controlled production rollout for full login testing.
+5. At the registered origin repeat from idle. Check GitHub and Google in separate sessions, callback, reload, sign-out, remote revocation, and demo. Compare warm and cold timings. For failure record method, path, status, Content-Type, UTC time and CF-Ray if present. Omit codes, cookies, tokens and unredacted network exports.
+6. If the probe fails persistently, or succeeds but direct auth still gets challenged, stop the rollout. Share the request evidence with Render support. Roll back by restoring the previous Netlify deploy and reverting the feature commit in Git. No database change is involved.
 
-The API at https://devvault-api-i9p3.onrender.com serves https://thedevvault.netlify.app. Independent checks on December 23, 2026 returned HTTP 429 with HTML and cf-mitigated set to challenge. OPTIONS /api/auth/refresh at 12:30:08 UTC had Ray ID a6e760362a9dffa6-BOM. GET /api/auth/providers at 12:30:12 UTC had Ray ID a6e7604f5d0fffa6-BOM. The service logs show startup at 12:33:08 UTC. Both checks succeeded at 12:36 UTC and 12:45 UTC. A user also saw a 429 and missing CORS headers around the same time. Can you confirm what prompted the challenges and whether they prevented requests from reaching the sleeping service? What supported configuration do you recommend for browser API traffic?
+## Commit after review
+
+```powershell
+git add .github/workflows/frontend.yml STARTUP.md checks/proxied_startup.py public/_redirects src/app/startup-probe.ts src/app/startup.ts src/main.ts
+git diff --cached --check
+git diff --cached --stat
+git commit -m "feat: check API health through Netlify before session startup"
+git push -u origin feat/proxied-api-startup
+```
