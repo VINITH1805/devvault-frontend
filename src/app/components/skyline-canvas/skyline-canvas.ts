@@ -2,20 +2,8 @@ import { AfterViewInit, Component, ElementRef, viewChild } from '@angular/core';
 
 @Component({
   selector: 'app-skyline-canvas',
-  template: `<canvas #canvas width="360" height="68" aria-hidden="true"></canvas>`,
-  styles: `
-    :host {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      image-rendering: pixelated;
-    }
-  `,
+  templateUrl: './skyline-canvas.html',
+  styleUrl: './skyline-canvas.scss',
 })
 export class SkylineCanvas implements AfterViewInit {
   private canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');

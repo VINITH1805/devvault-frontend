@@ -3,7 +3,7 @@ import { Subscription, catchError, finalize, of } from 'rxjs';
 import { ReleasePreview } from './release-preview';
 import { DiffEditor } from './diff-editor';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { parseTags, downloadFile } from '../../release-utils';
+import { parseTags, downloadMarkdown } from '../../release-utils';
 import { CommonModule } from '@angular/common';
 import {
   Component,
@@ -167,12 +167,9 @@ export class Dashboard implements OnInit {
   }
 
   clearEditor(): void {
-    this.rawGitDiff.set('');
-    this.generatedNotes.set(null);
+    this.changeDiff('');
     this.releaseTitle.set('');
     this.tagsInput.set('');
-
-    this.errorMessage.set(null);
   }
 
   setTab(tab: OutputTab): void {
@@ -238,8 +235,7 @@ export class Dashboard implements OnInit {
 
   downloadMarkdown(): void {
     const notes = this.generatedNotes();
-    if (notes)
-      downloadFile(new Blob([notes.markdownNotes], { type: 'text/markdown' }), 'release.md');
+    if (notes) downloadMarkdown(notes.markdownNotes);
   }
 
   saveRelease(): void {
@@ -300,6 +296,7 @@ export class Dashboard implements OnInit {
 
   private loadRecentReleases(): void {
     this.recentRequest?.unsubscribe();
+    this.recentReleases.set([]);
     this.loadingRecent.set(true);
     const id = this.selectedProjectId();
     this.recentRequest = this.api

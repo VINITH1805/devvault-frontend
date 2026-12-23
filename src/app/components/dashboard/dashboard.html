@@ -192,7 +192,7 @@
             type="button"
             class="primary"
             [disabled]="
-              !generatedNotes() || !releaseTitle().trim() || isSaving() || loadingProjects()
+              !generatedNotes() || !releaseTitle().trim() || busy() || loadingProjects()
             "
             (click)="saveRelease()"
           >

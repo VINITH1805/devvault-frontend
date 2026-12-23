@@ -14,6 +14,10 @@ export function scopeFilters(scope: string) {
   return scope === 'general' ? { general: true } : { projectId: scope };
 }
 
+export function downloadMarkdown(markdown: string): void {
+  downloadFile(new Blob([markdown], { type: 'text/markdown' }), 'release.md');
+}
+
 export function downloadFile(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

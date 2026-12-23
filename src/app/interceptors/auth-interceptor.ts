@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, switchMap, throwError } from 'rxjs';
+import { catchError, of, switchMap, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Auth } from '../services/auth';
 
@@ -27,6 +27,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   const authReq = req.clone({
     withCredentials: true,
+    timeout: req.timeout ?? 120000,
     ...(token ? { setHeaders: { Authorization: `Bearer ${token}` } } : {}),
   });
 
@@ -44,7 +45,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => error);
       }
 
-      return auth.refreshSession().pipe(
+      // A late 401 may refer to a token that another request already refreshed.
+      if (auth.getUserId() !== userId) return throwError(() => error);
+      const current = auth.getToken();
+      const replacement = current === token ? auth.refreshSession() : of(current);
+      return replacement.pipe(
         switchMap((newToken) => {
           if (!newToken || auth.getUserId() !== userId) {
             if (newToken) auth.clearSession();
@@ -52,7 +57,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             return throwError(() => error);
           }
 
-          const retried = req.clone({
+          const retried = authReq.clone({
             withCredentials: true,
             setHeaders: { Authorization: `Bearer ${newToken}` },
           });

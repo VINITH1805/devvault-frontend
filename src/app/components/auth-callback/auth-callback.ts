@@ -43,9 +43,11 @@ export class AuthCallback implements OnInit {
           this.statusText.set('Session ready. Opening workspace…');
           this.router.navigate(['/workspace'], { replaceUrl: true });
         },
-        error: () => {
+        error: (err) => {
+          const error =
+            err.status === 0 || err.status >= 500 ? 'exchange_unavailable' : 'exchange_failed';
           this.router.navigate(['/login'], {
-            queryParams: { error: 'exchange_failed' },
+            queryParams: { error },
             replaceUrl: true,
           });
         },

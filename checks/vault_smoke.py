@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / 'dist/DevVaultUI/browser'
 ORIGIN = 'http://localhost'
@@ -76,18 +76,38 @@ def exercise(browser, width):
     check('.draft-pre')
     if os.getenv('VAULT_PREVIEW'):
         page.screenshot(path=f'../Vault-{width}.png',full_page=True)
-    page.get_by_label('Search releases or tags').fill('devices')
-    page.locator('.entry').last.wait_for()
-    assert page.locator('.entry').count()==1
-    page.get_by_label('Search releases or tags').fill('')
-    page.get_by_label('Release type').select_option('Patch')
+    entries = page.locator('.entry')
+    search = page.get_by_label('Search releases or tags')
+    release_type = page.get_by_label('Release type')
+    reset = page.get_by_text('Reset filters', exact=True).first
+
+    def expect_one_release(title):
+        expect(entries).to_have_count(1, timeout=10000)
+        expect(entries.locator('strong')).to_have_text(title, timeout=10000)
+        expect(page.locator('h2')).to_contain_text(title, timeout=10000)
+
+    def expect_reset():
+        expect(search).to_have_value('')
+        expect(release_type).to_have_value('')
+        expect(entries).to_have_count(len(releases), timeout=10000)
+
+    expect_reset()
+    search.fill('devices')
+    expect_one_release('Session rotation and secure sign-in')
+    search.fill('')
+    expect_reset()
+    release_type.select_option('Patch')
+    expect_one_release('GitHub import timeout fix')
     check('h2')
-    assert 'GitHub' in page.locator('h2').inner_text()
-    page.get_by_text('Reset filters').first.click()
-    page.get_by_label('Filter by #auth',exact=True).click()
-    assert page.locator('.entry').count()==1
-    page.get_by_text('Reset filters').first.click()
-    page.locator('.entry').nth(1).click()
+    reset.click()
+    expect_reset()
+    page.get_by_label('Filter by #auth', exact=True).click()
+    expect(search).to_have_value('#auth')
+    expect_one_release('Session rotation and secure sign-in')
+    reset.click()
+    expect_reset()
+    entries.filter(has_text='Redesigned release workspace').click()
+    expect(page.locator('h2')).to_contain_text('Redesigned release workspace')
     page.get_by_text('Original input',exact=True).click()
     check('pre')
     page.get_by_text('Edit',exact=True).click()

@@ -97,6 +97,12 @@
     overflow: auto;
     scrollbar-width: none;
 
+    &.plain {
+      color: var(--text);
+      padding-inline: 12px;
+      scrollbar-width: auto;
+    }
+
     &::placeholder {
       color: #989aaa;
     }

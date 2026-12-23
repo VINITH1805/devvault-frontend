@@ -13,7 +13,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { parseTags, scopeFilters, downloadFile } from '../../release-utils';
+import { parseTags, scopeFilters, downloadFile, downloadMarkdown } from '../../release-utils';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Project } from '../../models/project.model';
@@ -134,7 +134,10 @@ export class VaultHistory implements OnInit {
       .loadProjects()
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        catchError(() => of([] as Project[])),
+        catchError(() => {
+          this.toast.show('Could not load projects.');
+          return of([] as Project[]);
+        }),
       )
       .subscribe();
 
@@ -251,7 +254,7 @@ export class VaultHistory implements OnInit {
   }
 
   downloadMarkdown(record: SavedRelease): void {
-    downloadFile(new Blob([record.markdownNotes], { type: 'text/markdown' }), 'release.md');
+    downloadMarkdown(record.markdownNotes);
   }
   copyContent(text: string | null | undefined): void {
     if (!text) return;

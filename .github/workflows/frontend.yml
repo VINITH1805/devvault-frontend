@@ -17,3 +17,8 @@ jobs:
       - run: python3 -m pip install playwright==1.57.0
       - run: python3 -m playwright install --with-deps chromium
       - run: python3 checks/smoke.py
+      - run: python3 checks/callback.py
+      - run: python3 checks/demo.py
+      - run: python3 checks/sessions_smoke.py
+      - run: python3 checks/logout_regression.py
+      - run: python3 checks/vault_smoke.py
