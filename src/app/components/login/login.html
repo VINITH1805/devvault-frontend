@@ -25,21 +25,32 @@
       <p>Turn Git diffs into release notes, team updates and a record of your work.</p>
     </div>
     <section aria-labelledby="login-title">
-      <h2 id="login-title">Sign in to DevVault</h2>
-      <p>Choose an account to continue.</p>
+      <h2 id="login-title">
+        {{
+          loadingProviders()
+            ? 'Getting ready'
+            : providers().length
+              ? 'Sign in to DevVault'
+              : 'Sign-in unavailable'
+        }}
+      </h2>
+      <p role="status" aria-atomic="true">{{ message() }}</p>
       @if (errorMessage()) {
         <div role="alert">{{ errorMessage() }}</div>
       }
-      @if (apiOffline() || (!loadingProviders() && !providers().length)) {
-        <div role="status">
-          Sign-in options unavailable.
-          <button type="button" class="retry" (click)="loadProviders()">Retry</button>
-        </div>
-      }
       <div class="provider-list" [attr.aria-busy]="loadingProviders()">
         @if (loadingProviders()) {
-          <div class="skeleton"></div>
-          <div class="skeleton"></div>
+          <div class="dv-line" aria-hidden="true"></div>
+        } @else if (!providers().length) {
+          <button
+            type="button"
+            class="provider-btn primary-provider"
+            [disabled]="coolingDown()"
+            (click)="loadProviders()"
+          >
+            {{ coolingDown() ? 'Please wait…' : 'Try again' }}
+            <span class="arrow" aria-hidden="true">↻</span>
+          </button>
         } @else {
           @if (providers().includes('github')) {
             <button
