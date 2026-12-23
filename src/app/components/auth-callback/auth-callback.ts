@@ -1,5 +1,5 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { Component, DOCUMENT, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Auth } from '../../services/auth';
 
@@ -14,6 +14,7 @@ export class AuthCallback implements OnInit {
   private router = inject(Router);
   private auth = inject(Auth);
 
+  readonly hasStartupScreen = !!inject(DOCUMENT).getElementById('dv-start');
   statusText = signal('Preparing your workspace…');
 
   ngOnInit(): void {

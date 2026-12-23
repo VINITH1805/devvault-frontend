@@ -1,12 +1,168 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>DevVault</title>
-  <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-</head>
-<body>
-  <app-root><p role="status">Opening DevVault…</p></app-root>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <title>DevVault</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d0e18" />
+    <script>
+      if (/^\/auth\/callback\/?$/.test(location.pathname)) {
+        document.documentElement.dataset.dvCallback = '';
+      }
+    </script>
+    <style>
+      html[data-dv-callback] #dv-start .dv-opening,
+      html:not([data-dv-callback]) #dv-start .dv-signing {
+        display: none;
+      }
+      body {
+        margin: 0;
+      }
+      #dv-start {
+        position: fixed;
+        z-index: 9999;
+        inset: 0;
+        overflow: auto;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        color: #faf9ff;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        background: radial-gradient(ellipse at 50% 85%, #332036, transparent 58%), #0d0e18;
+      }
+      #dv-start section {
+        padding: 18px;
+        width: min(330px, 88vw);
+        box-sizing: border-box;
+      }
+      #dv-start h1 {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin: 0;
+        font:
+          700 30px/1.2 system-ui,
+          sans-serif;
+        letter-spacing: -1.3px;
+      }
+      #dv-start .dv-sky {
+        display: block;
+        width: 100%;
+        margin: 0 auto 22px;
+      }
+      #dv-start p {
+        margin: 12px 0 18px;
+        color: #cecbdc;
+      }
+      #dv-start .dv-line {
+        width: 148px;
+        height: 3px;
+        border-radius: 4px;
+        background: #393043;
+        margin: auto;
+        overflow: hidden;
+      }
+      #dv-start .dv-line::before {
+        content: '';
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: inherit;
+        background: #ffa476;
+        animation: dv-slide 1.25s ease-in-out infinite alternate;
+      }
+      @keyframes dv-slide {
+        to {
+          transform: translateX(150%);
+        }
+      }
+      #dv-start a {
+        display: inline-block;
+        margin-top: 26px;
+        padding: 11px 16px;
+        color: #ffb38e;
+        border-radius: 10px;
+        border: 1px solid #694439;
+        font-weight: 600;
+        font-size: 14px;
+        text-decoration: none;
+      }
+      #dv-start a:hover,
+      #dv-start a:focus-visible {
+        background: #442733;
+        color: #fff;
+      }
+      #dv-start [hidden] {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #dv-start .dv-line::before {
+          animation: none;
+          width: 100%;
+        }
+      }
+      @media (max-height: 360px) {
+        #dv-start .dv-sky {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <app-root></app-root>
+    <main id="dv-start">
+      <section>
+        <svg class="dv-sky" viewBox="0 0 300 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="dv-sun" x2="0" y2="1">
+              <stop stop-color="#ffe092" />
+              <stop offset="1" stop-color="#ff7e71" />
+            </linearGradient>
+            <radialGradient id="dv-glow">
+              <stop stop-color="#ff8c77" stop-opacity=".44" />
+              <stop offset="1" stop-color="#ea7098" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="150" cy="53" rx="127" ry="53" fill="url(#dv-glow)" />
+          <path
+            stroke="#ead9f8"
+            d="M80 27h5m-2.5-2.5v5M204 15h6m-3-3v6M103 44h2M62 51h1M175 8h1M235 37h2M119 15h1M193 40h2M39 39h1"
+          />
+          <circle cx="150" cy="51" r="28" fill="url(#dv-sun)" />
+          <path stroke="#af5667" d="M122 53h56m-54 5h52m-50 5h48" />
+          <path fill="#643c59" d="M20 77l50-20 26 8 18-13 37 22 42-18 13 4 24-14 53 33z" />
+          <path
+            fill="#382b49"
+            d="M6 80l38-18 21 8 18-8 63 18 35-6 23-10 13 4 30-12 46 25-146 13z"
+          />
+          <path fill="#171425" d="M0 82l32-10 14 5 12-4 68 12 35 4 29-9 30-2 40-12 40 15-150 19z" />
+        </svg>
+        <h1>
+          <svg
+            width="32"
+            height="32"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#ffa476"
+            stroke-width="2"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
+          </svg>
+          DevVault
+        </h1>
+        <p class="dv-opening" role="status">Opening DevVault…</p>
+        <p class="dv-signing" role="status">Signing you in…</p>
+        <div class="dv-line" aria-hidden="true"></div>
+        <a href="/demo" hidden>Try demo without signing in →</a>
+        <noscript>Enable JavaScript to open DevVault.</noscript>
+      </section>
+    </main>
+  </body>
 </html>
