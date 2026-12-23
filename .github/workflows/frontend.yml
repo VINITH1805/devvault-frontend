@@ -22,3 +22,4 @@ jobs:
       - run: python3 checks/sessions_smoke.py
       - run: python3 checks/logout_regression.py
       - run: python3 checks/vault_smoke.py
+      - run: python3 checks/startup.py

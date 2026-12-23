@@ -82,8 +82,7 @@ section p {
   gap: 13px;
   margin-top: 28px;
 }
-.provider-btn,
-.skeleton {
+.provider-btn {
   min-height: 52px;
   padding: 10px 18px;
   border: 1px solid #ffffff24;
@@ -123,17 +122,10 @@ section p {
   font-size: 20px;
   line-height: 1;
 }
-[role='alert'],
-[role='status'] {
+[role='alert'] {
   margin-top: 14px;
   font-size: 14px;
   color: #ffcbc1;
-}
-.retry {
-  border: 0;
-  background: none;
-  text-decoration: underline;
-  cursor: pointer;
 }
 @media (max-width: 800px), (max-height: 490px) {
   .login {
@@ -173,14 +165,13 @@ section p {
     padding: 18px;
   }
   section p {
-    display: none;
+    font-size: 13px;
   }
   .provider-list {
     margin-top: 14px;
     gap: 9px;
   }
-  .provider-btn,
-  .skeleton {
+  .provider-btn {
     min-height: 44px;
   }
 }

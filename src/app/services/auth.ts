@@ -48,13 +48,19 @@ export class Auth {
   // Runs once on app boot via provideAppInitializer
   async initializeSession(): Promise<void> {
     if (window.location.pathname.startsWith('/auth/callback')) return;
-    await firstValueFrom(this.refreshSession());
+    await firstValueFrom(this.refreshSession(65_000));
   }
 
   getProviders(): Observable<OAuthProvider[]> {
     return this.http
       .get<AuthProvidersResponse>(`${this.apiUrl}/api/auth/providers`, { timeout: 15000 })
-      .pipe(map((res) => res.providers));
+      .pipe(
+        map((res) =>
+          Array.isArray(res?.providers)
+            ? res.providers.filter((provider) => provider === 'github' || provider === 'google')
+            : [],
+        ),
+      );
   }
 
   loginWith(provider: OAuthProvider): void {
@@ -71,7 +77,7 @@ export class Auth {
       .pipe(tap((res) => this.applySession(res)));
   }
 
-  refreshSession(): Observable<string | null> {
+  refreshSession(timeout = 20_000): Observable<string | null> {
     if (this.refreshInFlight$) {
       return this.refreshInFlight$;
     }
@@ -80,7 +86,7 @@ export class Auth {
       .post<AuthTokenResponse>(
         `${this.apiUrl}/api/auth/refresh`,
         {},
-        { withCredentials: true, timeout: 20000 },
+        { withCredentials: true, timeout },
       )
       .pipe(
         takeUntil(this.sessionEnded),
