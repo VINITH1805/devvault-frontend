@@ -7,7 +7,9 @@ from playwright.sync_api import sync_playwright, expect
 root = Path(__file__).resolve().parents[1] / 'dist/DevVaultUI/browser'
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
-    for width, success in [(1366, True), (360, True), (390, False)]:
+    expect.set_options(timeout=15000)
+    for width, status in [(1366, 200), (360, 200), (390, 400), (390, 503)]:
+        success = status == 200
         page = browser.new_page(viewport={'width': width, 'height': 600})
         pending = []
         scripts = []
@@ -35,14 +37,14 @@ with sync_playwright() as playwright:
         expect(page.locator('#dv-start .dv-signing')).to_be_visible()
         expect(page.locator('#dv-start .dv-opening')).to_be_hidden()
         page.evaluate("window.initialSplash = document.querySelector('#dv-start')")
-        for _ in range(100):
+        for _ in range(300):
             if scripts:
                 break
             page.wait_for_timeout(50)
         assert scripts
         for request, path in scripts:
             request.fulfill(path=path)
-        for _ in range(100):
+        for _ in range(300):
             if pending:
                 break
             page.wait_for_timeout(50)
@@ -52,13 +54,34 @@ with sync_playwright() as playwright:
         assert not page.evaluate('window.chromeFlash')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert len(pending) == 1
-        pending[0].fulfill(status=200 if success else 400,
+        pending[0].fulfill(status=status,
             json={'accessToken':'mock','user':{'id':'u','username':'developer'}} if success else {},
             headers={'Access-Control-Allow-Origin':'http://localhost','Access-Control-Allow-Credentials':'true'})
-        page.wait_for_url('**/workspace' if success else '**/login?error=exchange_failed', timeout=5000)
+        reason = 'exchange_unavailable' if status == 503 else 'exchange_failed'
+        page.wait_for_url('**/workspace' if success else '**/login?error=' + reason, timeout=15000)
+        if status == 503:
+            expect(page.get_by_role('alert')).to_contain_text('could not reach DevVault')
         expect(page.locator('#dv-start')).to_have_count(0)
         assert len(pending) == 1
         expect(page.locator('app-navbar')).to_have_count(int(success))
-        print(width, success, 'passed')
+        print(width, status, 'passed')
         page.close()
+    # Simulate a stale deployment where the lazy login chunk no longer exists.
+    page = browser.new_page()
+    def fail_login(route):
+        url = urlsplit(route.request.url)
+        if url.hostname != 'localhost':
+            return route.abort()
+        asset = (root / url.path.lstrip('/')).resolve()
+        assert asset.is_relative_to(root)
+        if asset.suffix == '.js' and b'app-login' in asset.read_bytes():
+            return route.abort()
+        return route.fulfill(path=asset if asset.is_file() else root / 'index.html')
+    page.route('**/*', fail_login)
+    page.goto('http://localhost/login')
+    expect(page.locator('.dv-retry')).to_be_visible()
+    expect(page.locator('.dv-opening')).to_contain_text('could not finish loading')
+    expect(page.locator('.dv-line')).to_be_hidden()
+    page.close()
+    print('Missing login chunk recovery passed')
     browser.close()

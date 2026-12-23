@@ -37,34 +37,23 @@ export class Auth {
 
   private readonly _accessToken = signal<string | null>(null);
   private readonly _user = signal<AuthUser | null>(null);
-  private readonly _initialized = signal(false);
 
-  // Deduplicates concurrent refresh calls so rotating refresh tokens don't trigger reuse detection
   private readonly sessionEnded = new Subject<void>();
+  // Concurrent requests must share one rotating refresh token exchange.
   private refreshInFlight$: Observable<string | null> | null = null;
 
   readonly user = this._user.asReadonly();
-  readonly initialized = this._initialized.asReadonly();
   readonly isLoggedIn = computed(() => !!this._accessToken() && !!this._user());
 
   // Runs once on app boot via provideAppInitializer
   async initializeSession(): Promise<void> {
-    // Skip silent refresh while exchanging a fresh OAuth code
-    if (window.location.pathname.startsWith('/auth/callback')) {
-      this._initialized.set(true);
-      return;
-    }
-
-    try {
-      await firstValueFrom(this.refreshSession());
-    } finally {
-      this._initialized.set(true);
-    }
+    if (window.location.pathname.startsWith('/auth/callback')) return;
+    await firstValueFrom(this.refreshSession());
   }
 
   getProviders(): Observable<OAuthProvider[]> {
     return this.http
-      .get<AuthProvidersResponse>(`${this.apiUrl}/api/auth/providers`)
+      .get<AuthProvidersResponse>(`${this.apiUrl}/api/auth/providers`, { timeout: 15000 })
       .pipe(map((res) => res.providers));
   }
 
@@ -77,7 +66,7 @@ export class Auth {
       .post<AuthTokenResponse>(
         `${this.apiUrl}/api/auth/exchange`,
         { code },
-        { withCredentials: true },
+        { withCredentials: true, timeout: 30000 },
       )
       .pipe(tap((res) => this.applySession(res)));
   }
@@ -160,7 +149,11 @@ export class Auth {
 
   logoutAll(): Observable<void> {
     return this.http
-      .post<void>(`${this.apiUrl}/api/auth/logout-all`, {}, { withCredentials: true })
+      .post<void>(
+        `${this.apiUrl}/api/auth/logout-all`,
+        {},
+        { withCredentials: true, timeout: 20000 },
+      )
       .pipe(
         finalize(() => {
           this.clearSession();
@@ -187,11 +180,6 @@ export class Auth {
 
   isAuthenticated(): boolean {
     return this.isLoggedIn();
-  }
-
-  getUsername(): string {
-    const u = this._user();
-    return u?.username || u?.name || 'Developer';
   }
 
   getUserId(): string | null {

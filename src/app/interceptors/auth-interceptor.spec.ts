@@ -52,6 +52,35 @@ describe('authInterceptor', () => {
       req.flush([]);
     }
   });
+  it('reuses a rotated token when a delayed 401 arrives after refresh', () => {
+    const url = base + '/api/projects';
+    client.get(url).subscribe();
+    client.get(url).subscribe();
+    const [first, slow] = http.match(url);
+    const unauthorized = { status: 401, statusText: 'Unauthorized' };
+    first.flush(null, unauthorized);
+    http.expectOne(base + '/api/auth/refresh').flush({ ...session, accessToken: 'rotated' });
+    http.expectOne(url).flush([]);
+    slow.flush(null, unauthorized);
+    http.expectNone(base + '/api/auth/refresh');
+    const retry = http.expectOne(url);
+    expect(retry.request.headers.get('Authorization')).toBe('Bearer rotated');
+    retry.flush([]);
+  });
+  it('does not disturb a new account on a late 401', () => {
+    const url = base + '/api/vault/old';
+    client.delete(url).subscribe({ error: () => {} });
+    const pending = http.expectOne(url);
+    const auth = TestBed.inject(Auth);
+    auth.exchangeCode('other').subscribe();
+    http
+      .expectOne(base + '/api/auth/exchange')
+      .flush({ accessToken: 'second', user: { id: 'other' } });
+    pending.flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectNone(base + '/api/auth/refresh');
+    http.expectNone(url);
+    expect(auth.getUserId()).toBe('other');
+  });
   it('ends a revoked session on a background check without refreshing', () => {
     const auth = TestBed.inject(Auth);
     auth.checkRemoteSession();

@@ -1,7 +1,9 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DEMO_MODE } from './demo/mode';
 import { Component, DOCUMENT, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
+import { showStartupError } from './startup';
+import { NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
+
 import { Navbar } from './components/navbar/navbar';
 import { Toast } from './services/toast';
 
@@ -28,8 +30,12 @@ export class App {
       if (!callback) doc.getElementById('dv-start')?.remove();
     };
 
-    this.router.events
-      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
-      .subscribe((event) => updateChrome(event.urlAfterRedirects));
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationEnd) updateChrome(event.urlAfterRedirects);
+      if (event instanceof NavigationError) {
+        if (doc.getElementById('dv-start')) showStartupError();
+        else this.toastService.show('Could not open that page. Refresh and try again.');
+      }
+    });
   }
 }

@@ -29,23 +29,8 @@ export class Api {
   }
 
   getHistory(filters?: VaultHistoryFilters): Observable<SavedRelease[]> {
-    let params = new HttpParams();
-    if (filters?.general) {
-      params = params.set('general', 'true');
-    } else if (filters?.projectId) {
-      params = params.set('projectId', filters.projectId);
-    }
-    if (filters?.search?.trim()) {
-      params = params.set('search', filters.search.trim());
-    }
-    if (filters?.tag?.trim()) {
-      params = params.set('tag', filters.tag.trim());
-    }
+    const params = this.vaultParams(filters);
     return this.http.get<SavedRelease[]>(`${this.apiUrl}/api/vault/history`, { params });
-  }
-
-  getReleaseDetail(id: string): Observable<SavedRelease> {
-    return this.http.get<SavedRelease>(`${this.apiUrl}/api/vault/${id}`);
   }
 
   updateRelease(id: string, request: UpdateReleaseRequest): Observable<SavedRelease> {
@@ -59,15 +44,7 @@ export class Api {
   exportChangelog(
     filters?: Pick<VaultHistoryFilters, 'projectId' | 'general' | 'tag'>,
   ): Observable<Blob> {
-    let params = new HttpParams();
-    if (filters?.general) {
-      params = params.set('general', 'true');
-    } else if (filters?.projectId) {
-      params = params.set('projectId', filters.projectId);
-    }
-    if (filters?.tag?.trim()) {
-      params = params.set('tag', filters.tag.trim());
-    }
+    const params = this.vaultParams(filters);
     return this.http.get(`${this.apiUrl}/api/vault/changelog`, {
       params,
       responseType: 'blob',
@@ -76,5 +53,21 @@ export class Api {
 
   synthesizeCareerImpact(request: CareerImpactRequest): Observable<CareerImpactResponse> {
     return this.http.post<CareerImpactResponse>(`${this.apiUrl}/api/career/impact`, request);
+  }
+
+  private vaultParams(filters?: VaultHistoryFilters): HttpParams {
+    let params = new HttpParams();
+    if (filters?.general) {
+      params = params.set('general', 'true');
+    } else if (filters?.projectId) {
+      params = params.set('projectId', filters.projectId);
+    }
+    if (filters?.search?.trim()) {
+      params = params.set('search', filters.search.trim());
+    }
+    if (filters?.tag?.trim()) {
+      params = params.set('tag', filters.tag.trim());
+    }
+    return params;
   }
 }

@@ -29,12 +29,4 @@ export class Toast {
       this.show('Clipboard unavailable. Select and copy the text manually.');
     }
   }
-
-  clear(): void {
-    if (this.timerId) {
-      clearTimeout(this.timerId);
-      this.timerId = null;
-    }
-    this._message.set(null);
-  }
 }

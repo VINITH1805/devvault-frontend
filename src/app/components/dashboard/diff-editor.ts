@@ -32,30 +32,31 @@ export class DiffEditor {
   private paintRef = viewChild<ElementRef<HTMLPreElement>>('paintPre');
   private sourceRef = viewChild<ElementRef<HTMLTextAreaElement>>('sourceArea');
 
-  readonly diffStats = computed(() => {
+  // Keep the native editor usable without rendering thousands of duplicate DOM nodes.
+  private readonly analysis = computed(() => {
     const text = this.rawGitDiff();
-    if (!text.trim()) return null;
-    const lines = text.split('\n');
+    const lines = text.split(/\r?\n/);
+    const plain = lines.length > 2000 || text.length > 250000;
+    const painted: { num: number; content: string; cls: string }[] = [];
     let add = 0;
     let del = 0;
-    for (const line of lines) {
-      if (line.startsWith('+') && !line.startsWith('+++')) add++;
-      else if (line.startsWith('-') && !line.startsWith('---')) del++;
-    }
-    return { lines: lines.length, add, del };
-  });
-
-  readonly paintedLines = computed(() => {
-    const text = this.rawGitDiff();
-    const lines = (text || '').split('\n');
-    return lines.map((content, idx) => {
+    for (const [idx, content] of lines.entries()) {
       let cls = '';
       if (content.startsWith('@@')) cls = 'hunk';
-      else if (content.startsWith('+') && !content.startsWith('+++')) cls = 'add';
-      else if (content.startsWith('-') && !content.startsWith('---')) cls = 'del';
-      return { num: idx + 1, content, cls };
-    });
+      else if (content.startsWith('+') && !content.startsWith('+++')) {
+        cls = 'add';
+        add++;
+      } else if (content.startsWith('-') && !content.startsWith('---')) {
+        cls = 'del';
+        del++;
+      }
+      if (!plain) painted.push({ num: idx + 1, content, cls });
+    }
+    return { painted, plain, stats: text.trim() ? { lines: lines.length, add, del } : null };
   });
+  readonly plain = computed(() => this.analysis().plain);
+  readonly diffStats = computed(() => this.analysis().stats);
+  readonly paintedLines = computed(() => this.analysis().painted);
 
   syncScroll(): void {
     const source = this.sourceRef()?.nativeElement;

@@ -29,6 +29,7 @@
     >@for (line of paintedLines(); track line.num) {<span class="line" [class]="line.cls"><em>{{ line.num }}</em>{{ line.content }}</span>}</pre>
     <textarea
       #sourceArea
+      [class.plain]="plain()"
       aria-label="Code changes"
       spellcheck="false"
       wrap="off"

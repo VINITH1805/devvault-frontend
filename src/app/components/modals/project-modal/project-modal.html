@@ -1,1 +1,33 @@
-<p>project-modal works!</p>
+<dialog
+  #modal
+  class="backdrop"
+  aria-labelledby="modal-title"
+  (cancel)="saving() ? $event.preventDefault() : close.emit()"
+  (click)="!saving() && close.emit()"
+>
+  <div class="dialog" (click)="$event.stopPropagation()">
+    <h3 id="modal-title">New project</h3>
+    <label>
+      <span>Name</span>
+      <input type="text" [(ngModel)]="name" placeholder="DevVault API" />
+    </label>
+    <label>
+      <span>Tech stack</span>
+      <input type="text" [(ngModel)]="techStack" placeholder="Angular · .NET Core" />
+    </label>
+    @if (error()) {
+      <p role="alert" class="err">{{ error() }}</p>
+    }
+    <div class="actions">
+      <button type="button" [disabled]="saving()" (click)="close.emit()">Cancel</button>
+      <button
+        type="button"
+        class="primary"
+        [disabled]="saving() || !name.trim()"
+        (click)="submit()"
+      >
+        {{ saving() ? 'Saving…' : 'Create' }}
+      </button>
+    </div>
+  </div>
+</dialog>

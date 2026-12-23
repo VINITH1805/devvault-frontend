@@ -35,25 +35,4 @@ export class ProjectService {
       }),
     );
   }
-
-  updateProject(id: string, request: ProjectRequest): Observable<Project> {
-    return this.http.put<Project>(`${this.apiUrl}/api/projects/${id}`, request).pipe(
-      tap((updated) => {
-        this._projects.update((curr) =>
-          curr.map((p) => (p.id === id ? updated : p)).sort((a, b) => a.name.localeCompare(b.name)),
-        );
-      }),
-    );
-  }
-
-  deleteProject(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/api/projects/${id}`).pipe(
-      tap(() => {
-        this._projects.update((curr) => curr.filter((p) => p.id !== id));
-        if (this.selectedProjectId() === id) {
-          this.selectedProjectId.set(null);
-        }
-      }),
-    );
-  }
 }

@@ -146,15 +146,6 @@ export class DemoStore {
         return project;
       }
     }
-    if (/^\/api\/projects\/[^/]+$/.test(path)) {
-      const p = this.projects.find((p) => p.id === id);
-      if (p && method === 'PUT') return Object.assign(p, body);
-      if (p && method === 'DELETE') {
-        this.projects = this.projects.filter((x) => x !== p);
-        for (const r of this.releases) if (r.projectId === id) r.projectId = null;
-        return null;
-      }
-    }
     if (method === 'POST' && path === '/api/generate')
       return generate(body as unknown as GenerateReleaseRequest);
     if (method === 'POST' && path === '/api/career/impact')
@@ -185,7 +176,6 @@ export class DemoStore {
     }
     if (/^\/api\/vault\/[^/]+$/.test(path)) {
       const item = this.releases.find((r) => r.id === id);
-      if (item && method === 'GET') return item;
       if (item && method === 'PATCH') return Object.assign(item, body);
       if (item && method === 'DELETE') {
         this.releases = this.releases.filter((r) => r !== item);
