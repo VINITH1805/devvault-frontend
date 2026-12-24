@@ -1,3 +1,4 @@
+import { sessionOrigin } from '../session-origin';
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
@@ -14,7 +15,13 @@ const AUTH_SKIP_REFRESH = new Set([
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const url = new URL(req.url, document.baseURI);
-  if (url.origin !== new URL(environment.apiUrl).origin || !url.pathname.startsWith('/api/')) {
+  const directApi =
+    url.origin === new URL(environment.apiUrl).origin && url.pathname.startsWith('/api/');
+  // Only these two proxy routes require bearer authentication and 401 replay.
+  const protectedSession =
+    url.origin === sessionOrigin &&
+    (url.pathname === '/api/auth/sessions' || url.pathname === '/api/auth/logout-all');
+  if (!directApi && !protectedSession) {
     return next(req);
   }
 

@@ -24,3 +24,4 @@ jobs:
       - run: python3 checks/vault_smoke.py
       - run: python3 checks/startup.py
       - run: python3 checks/proxied_startup.py
+      - run: python3 checks/session_cookie.py

@@ -1,3 +1,4 @@
+import { sessionOrigin } from '../session-origin';
 import { ProjectService } from './project';
 import { Toast } from './toast';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -33,8 +34,6 @@ export class Auth {
   private toast = inject(Toast);
   private http = inject(HttpClient);
   private router = inject(Router);
-  private apiUrl = environment.apiUrl;
-
   private readonly _accessToken = signal<string | null>(null);
   private readonly _user = signal<AuthUser | null>(null);
 
@@ -53,7 +52,7 @@ export class Auth {
 
   getProviders(): Observable<OAuthProvider[]> {
     return this.http
-      .get<AuthProvidersResponse>(`${this.apiUrl}/api/auth/providers`, { timeout: 15000 })
+      .get<AuthProvidersResponse>(`${sessionOrigin}/api/auth/providers`, { timeout: 15000 })
       .pipe(
         map((res) =>
           Array.isArray(res?.providers)
@@ -63,14 +62,15 @@ export class Auth {
       );
   }
 
+  // OAuth must start on Render, where the provider callback receives its correlation cookie.
   loginWith(provider: OAuthProvider): void {
-    window.location.href = `${this.apiUrl}/api/auth/login/${provider}`;
+    window.location.href = `${environment.apiUrl}/api/auth/login/${provider}`;
   }
 
   exchangeCode(code: string): Observable<AuthTokenResponse> {
     return this.http
       .post<AuthTokenResponse>(
-        `${this.apiUrl}/api/auth/exchange`,
+        `${sessionOrigin}/api/auth/exchange`,
         { code },
         { withCredentials: true, timeout: 30000 },
       )
@@ -84,7 +84,7 @@ export class Auth {
 
     this.refreshInFlight$ = this.http
       .post<AuthTokenResponse>(
-        `${this.apiUrl}/api/auth/refresh`,
+        `${sessionOrigin}/api/auth/refresh`,
         {},
         { withCredentials: true, timeout },
       )
@@ -112,7 +112,7 @@ export class Auth {
     if (!token || this.checking || this.refreshInFlight$ || document.hidden) return;
     this.checking = true;
     this.http
-      .get<void>(this.apiUrl + '/api/auth/session-status', {
+      .get<void>(sessionOrigin + '/api/auth/session-status', {
         withCredentials: true,
         timeout: 10000,
       })
@@ -132,14 +132,14 @@ export class Auth {
   }
 
   getActiveSessions(): Observable<ActiveSession[]> {
-    return this.http.get<ActiveSession[]>(`${this.apiUrl}/api/auth/sessions`, {
+    return this.http.get<ActiveSession[]>(`${sessionOrigin}/api/auth/sessions`, {
       withCredentials: true,
     });
   }
 
   logout(): void {
     this.http
-      .post(`${this.apiUrl}/api/auth/logout`, {}, { withCredentials: true, timeout: 20000 })
+      .post(`${sessionOrigin}/api/auth/logout`, {}, { withCredentials: true, timeout: 20000 })
       .pipe(
         catchError(() => {
           this.toast.show('Signed out locally. Server logout could not be confirmed.');
@@ -156,7 +156,7 @@ export class Auth {
   logoutAll(): Observable<void> {
     return this.http
       .post<void>(
-        `${this.apiUrl}/api/auth/logout-all`,
+        `${sessionOrigin}/api/auth/logout-all`,
         {},
         { withCredentials: true, timeout: 20000 },
       )
