@@ -1,2 +1,9 @@
 /api/health  https://devvault-api-i9p3.onrender.com/api/health  200
+/api/auth/providers  https://devvault-api-i9p3.onrender.com/api/auth/providers  200
+/api/auth/exchange  https://devvault-api-i9p3.onrender.com/api/auth/exchange  200
+/api/auth/refresh  https://devvault-api-i9p3.onrender.com/api/auth/refresh  200
+/api/auth/session-status  https://devvault-api-i9p3.onrender.com/api/auth/session-status  200
+/api/auth/sessions  https://devvault-api-i9p3.onrender.com/api/auth/sessions  200
+/api/auth/logout  https://devvault-api-i9p3.onrender.com/api/auth/logout  200
+/api/auth/logout-all  https://devvault-api-i9p3.onrender.com/api/auth/logout-all  200
 /*           /index.html                                      200
